@@ -18,7 +18,7 @@ namespace MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
 /// merchant real|fake hand &lt;hand|foot|white|black|toggle&gt;
 /// merchant real|fake set  &lt;own|other|toggle&gt;
 /// merchant real|fake leg  &lt;on|off|toggle&gt;      （leg 只对真商人有意义）
-/// merchant voice &lt;default|jp|zh|toggle|db &lt;value&gt;&gt;
+/// merchant voice &lt;default|jp|zh|en|toggle|db &lt;value&gt;|tone high|girl&gt;
 /// </code>
 /// 旧语法仍然可用（会同时改两个商人，与旧版行为一致）：
 /// <code>
@@ -31,7 +31,7 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
 
     public override string Args => "status | real|fake <hand|set|leg> ... | point ... | voice ... ";
 
-    public override string Description => "Configure the cute merchant skin: per-merchant hand variant / skeleton set, voice language and volume";
+    public override string Description => "Configure the cute merchant skin: per-merchant hand variant / skeleton set, voice language, style and volume";
 
     public override bool IsNetworked => false;
 
@@ -201,21 +201,23 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
     {
         string verb = args.Length > 1 ? args[1].ToLowerInvariant() : "status";
 
+        VoiceSettings voice = SettingsHost.Current.Voice;
+        bool expanded = SettingsText.ContextualVoice;
         if (verb == "status")
         {
             return new CmdResult(true,
-                $"voice: {SettingsHost.Current.Voice.Language}, db: {SettingsHost.Current.Voice.VolumeDb:+0.##;-0.##;0}");
+                $"voice: {voice.Language}, tone: {(expanded ? voice.Tone : "legacy")}, db: {voice.VolumeDb:+0.##;-0.##;0}");
         }
 
         if (verb == "db")
         {
-            if (args.Length < 3)
+            if (args.Length != 3)
             {
                 return new CmdResult(false, "Usage: merchant voice db <value>");
             }
 
             if (!float.TryParse(args[2], System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+                    System.Globalization.CultureInfo.InvariantCulture, out float parsed) || !float.IsFinite(parsed))
             {
                 return new CmdResult(false, "Invalid db value");
             }
@@ -224,23 +226,34 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
             return Commit($"voice volume -> {SettingsHost.Current.Voice.VolumeDb} dB");
         }
 
-        if (verb != "toggle" && verb != VoiceLanguages.Default && verb != VoiceLanguages.Japanese
-            && verb != VoiceLanguages.Chinese && verb != "cn" && verb != "ja")
+        string[] languages = SettingsText.VoiceLanguageOptions;
+        string language = VoiceLanguages.Normalize(verb);
+        bool changeToneOnly = verb == "tone";
+        bool changeBoth = !changeToneOnly && args.Length == 3;
+        if (verb == "toggle" && args.Length == 2)
         {
-            return new CmdResult(false, "Usage: merchant voice default|jp|zh|toggle|status|db <value>");
+            int index = Array.IndexOf(languages, voice.Language);
+            voice.Language = languages[(index + 1) % languages.Length];
+            return Commit($"voice language -> {voice.Language}");
+        }
+        if (args.Length > 3 || (!changeToneOnly &&
+            ((language == VoiceLanguages.Default && verb != VoiceLanguages.Default)
+             || !Array.Exists(languages, option => option == language))))
+        {
+            return new CmdResult(false, expanded
+                ? "Usage: merchant voice default|jp|zh|en [high|girl] | tone high|girl | toggle | status | db <value>"
+                : "Usage: merchant voice default|jp|zh|toggle|status|db <value>");
         }
 
-        string current = SettingsHost.Current.Voice.Language;
-        string next = verb switch
+        if (changeToneOnly || changeBoth)
         {
-            "toggle" => current == VoiceLanguages.Default
-                ? VoiceLanguages.Japanese
-                : current == VoiceLanguages.Japanese ? VoiceLanguages.Chinese : VoiceLanguages.Default,
-            _ => VoiceLanguages.Normalize(verb),
-        };
-
-        SettingsHost.Current.Voice.Language = next;
-        return Commit($"voice language -> {next}");
+            string? tone = args.Length == 3 ? args[2].ToLowerInvariant() : null;
+            if (!expanded || tone is not (VoiceTones.High or VoiceTones.Girl))
+                return new CmdResult(false, expanded ? "Usage: merchant voice tone high|girl" : "Voice styles require game v0.115.0+");
+            voice.Tone = tone;
+        }
+        if (!changeToneOnly) voice.Language = language;
+        return Commit(expanded ? $"voice -> {voice.Language} / {voice.Tone}" : $"voice language -> {voice.Language}");
     }
 
     // -------------------------------------------------------------- shared

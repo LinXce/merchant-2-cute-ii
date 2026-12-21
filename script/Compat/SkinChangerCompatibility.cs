@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using System.Collections.Generic;
+using System.IO;
 using Godot;
 using Merchant2CuteII.script.Settings;
 
@@ -10,7 +12,7 @@ namespace Merchant2CuteII.script.Compat;
 public static class SkinChangerCompatibility
 {
     private const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    private static Type? _loader, _service, _appearance, _settingsApi;
+    private static Type? _loader, _service, _appearance, _settingsApi, _settingsBridge;
     private static bool _reported;
 
     private static void Discover()
@@ -24,6 +26,7 @@ public static class SkinChangerCompatibility
             _service = assembly.GetType("STS2SkinChanger.Core.SkinService");
             _appearance = assembly.GetType("STS2SkinChanger.Ui.MerchantRuntimeAppearance");
             _settingsApi = assembly.GetType("STS2SkinChanger.ProviderSettingsApi");
+            _settingsBridge = assembly.GetType("STS2SkinChanger.Core.ManagedMerchantSettingsBridge");
             break;
         }
     }
@@ -57,15 +60,90 @@ public static class SkinChangerCompatibility
                 new[] { typeof(string) })?.Invoke(null, new object[] { group }) as string;
             selected ??= _service?.GetMethod("GetSelectedFullRuntimeProvider", Static,
                 new[] { typeof(string) })?.Invoke(null, new object[] { group }) as string;
-            if (selected != null && _loader?.GetMethod("ResolveBehaviorProviderId", Static,
-                    new[] { typeof(string) }) is { } alias)
-                selected = alias.Invoke(null, new object[] { selected }) as string;
-            return selected != null && _loader?.GetMethod("IsProviderAssemblyFor", Static,
-                new[] { typeof(string), typeof(Assembly) })?.Invoke(null,
-                new object[] { selected, typeof(SkinChangerCompatibility).Assembly }) is true;
+            return OwnsProvider(selected);
         }
         catch (Exception ex) { Report(ex); return false; }
     }
+
+    private static bool OwnsProvider(string? selected)
+    {
+        if (selected != null && _loader?.GetMethod("ResolveBehaviorProviderId", Static,
+                new[] { typeof(string) }) is { } alias)
+            selected = alias.Invoke(null, new object[] { selected }) as string;
+        return selected != null && _loader?.GetMethod("IsProviderAssemblyFor", Static,
+            new[] { typeof(string), typeof(Assembly) })?.Invoke(null,
+            new object[] { selected, typeof(SkinChangerCompatibility).Assembly }) is true;
+    }
+
+    // 仅在管理器初次挂载时补旧配置。管理器在 SanitizeSelections 里会先把缺项填成
+    // __base__，所以还要用它自己的加载器核对写回前的选择。已有原版和其他皮肤都不覆盖。
+    internal static void MigrateBlitzSelection()
+    {
+        const string standard = "merchant", blitz = "blitz_merchant";
+        try
+        {
+            if (!IsManaged || _service == null
+                || _service.GetField("_initialized", Static)?.GetValue(null) is not false
+                || _service.GetField("_configLoaded", Static)?.GetValue(null) is not true)
+                return;
+
+            object? catalog = _service.GetProperty("Catalog", Static)?.GetValue(null);
+            object? config = _service.GetProperty("Config", Static)?.GetValue(null);
+            var property = config?.GetType().GetProperty("Selections");
+            if (property?.GetValue(config) is not IDictionary<string, string> choices
+                || !choices.TryGetValue(standard, out string? selected) || !OwnsProvider(selected)
+                || (choices.TryGetValue(blitz, out string? current) && current != "__base__")
+                || catalog?.GetType().GetMethod("IsRuntimeProviderOption", new[] { typeof(string), typeof(string) })
+                    ?.Invoke(catalog, new object[] { blitz, selected }) is not true)
+                return;
+
+            string? path = _service.GetProperty("ConfigPath", Static)?.GetValue(null) as string;
+            if (string.IsNullOrEmpty(path)) return;
+            if (!File.Exists(path) && !File.Exists(path + ".bak"))
+                path = _service.GetProperty("LegacyConfigPath", Static)?.GetValue(null) as string;
+            if (string.IsNullOrEmpty(path)) return;
+            object? stored = config!.GetType().GetMethod("Load", Static, new[] { typeof(string) })
+                ?.Invoke(null, new object[] { path });
+            if (stored == null || property.GetValue(stored) is not IDictionary<string, string> previous
+                || previous.ContainsKey(blitz) || !previous.TryGetValue(standard, out string? original)
+                || !string.Equals(original, selected, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // 此时已因普通商人选中本提供者。沿用管理器紧接着的保存，避免递归触发 MountOverlay。
+            choices[blitz] = selected;
+            GD.Print("[Merchant2CuteII] Inherited the regular merchant skin for the new Blitz selection.");
+        }
+        catch (Exception ex) { Report(ex); }
+    }
+
+    // 管理器接管了 NMerchantHand._Ready，但在极速房间跳过回放和设置绑定。
+    // 入树前登记弱引用，等原生 _Ready 写完 default 再按当前选肤应用一次。
+    internal static void PrepareBlitzHand(Node hand)
+    {
+        const string marker = "_merchant2cute_blitz_ready";
+        if (!IsManaged || hand.IsInsideTree() || hand.HasMeta(marker)) return;
+        try
+        {
+            string group = Group(hand, MerchantKind.Real);
+            string? provider = _service?.GetMethod("GetSelectedFullRuntimeProvider", Static,
+                new[] { typeof(string) })?.Invoke(null, new object[] { group }) as string;
+            if (provider != null && OwnsProvider(provider))
+                _settingsBridge?.GetMethod("Bind", Static, new[] { typeof(Node), typeof(string), typeof(string) })
+                    ?.Invoke(null, new object[] { hand, group, provider });
+        }
+        catch (Exception ex) { Report(ex); }
+
+        var ready = Callable.From(() =>
+        {
+            if (GodotObject.IsInstanceValid(hand) && BlitzMerchantCompatibility.IsInBlitzShop(hand))
+                SkinApplier.ApplyToHand(hand); // 再检查节点、分组和皮肤归属，允许期间切回原版。
+        });
+        if (hand.Connect(Node.SignalName.Ready, ready, (uint)GodotObject.ConnectFlags.OneShot) == Error.Ok)
+            hand.SetMeta(marker, true);
+    }
+
+    internal static MethodInfo? MerchantOwnerTransfer() =>
+        IsManaged ? _appearance?.GetMethod("SetOwnerRecursive", Static, new[] { typeof(Node), typeof(Node) }) : null;
 
     public static bool TryRefresh(out int count)
     {

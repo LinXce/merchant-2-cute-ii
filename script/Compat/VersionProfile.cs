@@ -50,6 +50,9 @@ public static class VersionProfile
     /// <summary>0.113.1 起启用可选 Skin Changer 协作；旧游戏继续原有路径。</summary>
     public static bool SkinChangerCooperation => GameVersion.Known && GameVersion.AtLeast(0, 113, 1);
 
+    /// <summary>v0.115.0 起，按商店、交易及气泡分流。旧版和未知版本保留原来的音效映射。</summary>
+    public static bool ContextualMerchantVoice => GameVersion.Known && GameVersion.AtLeast(0, 115, 0);
+
     public static string Describe()
     {
         return string.Join(", ",
@@ -59,6 +62,7 @@ public static class VersionProfile
                 "legacyAnimSig=" + Flag(LegacyAnimationSignature),
                 "legacyVisualLookup=" + Flag(LegacyMerchantVisualLookup),
                 "skinChangerCooperation=" + Flag(SkinChangerCooperation),
+                "contextualVoice=" + Flag(ContextualMerchantVoice),
             });
     }
 

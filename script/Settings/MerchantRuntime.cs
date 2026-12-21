@@ -117,10 +117,10 @@ public static class MerchantRuntime
     {
         ModSettings s = SettingsHost.Current;
         return string.Format(
-            "real[body={0}, handSet={1}, hand={2}, leg={3}] fake[body={4}, handSet={5}, hand={6}] voice[lang={7}, db={8:+0.##;-0.##;0}]",
+            "real[body={0}, handSet={1}, hand={2}, leg={3}] fake[body={4}, handSet={5}, hand={6}] voice[lang={7}, db={8:+0.##;-0.##;0}, tone={9}]",
             s.RealMerchant.BodySet, s.RealMerchant.HandSet, s.RealMerchant.HandVariant,
             s.RealMerchant.ShowInventoryLeg ? "on" : "off",
             s.FakeMerchant.BodySet, s.FakeMerchant.HandSet, s.FakeMerchant.HandVariant,
-            s.Voice.Language, s.Voice.VolumeDb);
+            s.Voice.Language, s.Voice.VolumeDb, SettingsText.ContextualVoice ? s.Voice.Tone : "legacy");
     }
 }

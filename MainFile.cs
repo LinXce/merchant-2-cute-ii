@@ -43,6 +43,7 @@ public static class Merchant2CuteIIMod
             // 1) 先读配置：必须在任何补丁跑起来之前完成（含旧版 schema 1 的迁移）
             SettingsHost.EnsureLoaded();
             MerchantSettingsAvailability.EnsureAvailable();
+            script.Compat.SkinChangerCompatibility.MigrateBlitzSelection();
 
             Harmony harmony = new Harmony(ModName);
             PatchAllSafely(harmony);
@@ -52,7 +53,11 @@ public static class Merchant2CuteIIMod
 
             // 骨架在场景入树前按需加载：初始化期间其它 mod 的 PCK 可能尚未挂载完毕。
             script.ResourcePreloader.PreloadAll();
-            TaskHelper.RunSafely(script.ResourcePreloader.PreloadAudioPathsAsync(script.ModConfig.Paths.MerchantVoicePaths));
+            // 新语音由本地商店按需加载，旧版本仍预载原来七段录音。
+            if (script.Compat.VersionProfile.ContextualMerchantVoice)
+                MerchantShopVoice.Initialize();
+            else
+                TaskHelper.RunSafely(script.ResourcePreloader.PreloadAudioPathsAsync(script.ModConfig.Paths.MerchantVoicePaths));
 
             // 3) 设置一改，场景里已有的商人立刻跟上
             SettingsHost.Changed += () => MerchantRuntime.RefreshAll();
@@ -81,6 +86,7 @@ public static class Merchant2CuteIIMod
     private static void PatchAllSafely(Harmony harmony)
     {
         int applied = 0;
+        int skipped = 0;
         int failed = 0;
 
         foreach (System.Type type in typeof(Merchant2CuteIIMod).Assembly.GetTypes())
@@ -94,8 +100,8 @@ public static class Merchant2CuteIIMod
             // Harmony 会抛异常并被下面的 catch 吞掉（只跳过这一个，不影响其它补丁）。
             try
             {
-                harmony.CreateClassProcessor(type).Patch();
-                applied++;
+                if (harmony.CreateClassProcessor(type).Patch() is { Count: > 0 }) applied++;
+                else skipped++; // HarmonyPrepare 关闭的版本分支。
             }
             catch (System.Exception ex)
             {
@@ -104,6 +110,6 @@ public static class Merchant2CuteIIMod
             }
         }
 
-        GD.Print($"[Merchant2CuteII] Harmony patches: applied={applied}, failed={failed}");
+        GD.Print($"[Merchant2CuteII] Harmony patches: applied={applied}, skipped={skipped}, failed={failed}");
     }
 }

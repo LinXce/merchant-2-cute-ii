@@ -32,6 +32,13 @@ public enum VoiceLanguageOption
     Vanilla = 0,
     Japanese = 1,
     Chinese = 2,
+    English = 3,
+}
+
+public enum VoiceToneOption
+{
+    High = 0,
+    Girl = 1,
 }
 
 public static class SettingsOptions
@@ -58,10 +65,17 @@ public static class SettingsOptions
     public static SkeletonSetOption ToSetOption(string? value)
         => SkeletonSets.Normalize(value) == SkeletonSets.Other ? SkeletonSetOption.EventArt : SkeletonSetOption.ShopArt;
 
+    public static string ToValue(VoiceToneOption option) =>
+        option == VoiceToneOption.Girl ? VoiceTones.Girl : VoiceTones.High;
+
+    public static VoiceToneOption ToToneOption(string? value) =>
+        VoiceTones.Normalize(value) == VoiceTones.Girl ? VoiceToneOption.Girl : VoiceToneOption.High;
+
     public static string ToValue(VoiceLanguageOption option) => option switch
     {
         VoiceLanguageOption.Japanese => VoiceLanguages.Japanese,
         VoiceLanguageOption.Chinese => VoiceLanguages.Chinese,
+        VoiceLanguageOption.English => VoiceLanguages.English,
         _ => VoiceLanguages.Default,
     };
 
@@ -69,6 +83,7 @@ public static class SettingsOptions
     {
         VoiceLanguages.Japanese => VoiceLanguageOption.Japanese,
         VoiceLanguages.Chinese => VoiceLanguageOption.Chinese,
+        VoiceLanguages.English => VoiceLanguageOption.English,
         _ => VoiceLanguageOption.Vanilla,
     };
 }

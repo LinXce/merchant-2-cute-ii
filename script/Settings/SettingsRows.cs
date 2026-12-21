@@ -387,6 +387,16 @@ public static class SettingsRows
             value => Mutate(() => SettingsHost.Current.Voice.Language = VoiceLanguages.Normalize(value)),
             null, refreshers);
 
+        if (SettingsText.ContextualVoice)
+        {
+            AddDropdownRow(column, SettingsText.Field("tone"),
+                () => VoiceTones.All,
+                v => SettingsText.Option(v),
+                () => SettingsHost.Current.Voice.Tone,
+                value => Mutate(() => SettingsHost.Current.Voice.Tone = VoiceTones.Normalize(value)),
+                null, refreshers);
+        }
+
         AddSliderRow(column, SettingsText.Field("volume"), -12, 12, 1,
             () => SettingsHost.Current.Voice.VolumeDb,
             db => $"{db:+0;-0;0} dB ({(float)Math.Pow(10d, db / 20d):0.00}x)",

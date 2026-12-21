@@ -1,7 +1,7 @@
 <Project Sdk="Godot.NET.Sdk/4.5.1">
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
-        <Version>2.0.2</Version>
+        <Version>2.1.2</Version>
         <ImplicitUsings>true</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -90,14 +90,19 @@
         </Reference>
     </ItemGroup>
 
-    <!-- 自动复制 DLL -->
+    <!-- 发布构建同步这三个文件，避免新版 DLL 搭配输出目录里的旧资源和清单。 -->
     <Target Name="CopyToModsFolder" AfterTargets="Build">
         <PropertyGroup>
             <ModTargetDir>$(ModOutputPath)</ModTargetDir>
         </PropertyGroup>
         <MakeDir Directories="$(ModTargetDir)" Condition="!Exists('$(ModTargetDir)')" />
-        <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="$(ModTargetDir)" />
-		<Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="./" />
-        <Message Text="Copied $(AssemblyName).dll to $(ModTargetDir)" Importance="high" />
+        <ItemGroup>
+            <ModFiles Include="$(TargetPath)" />
+            <ModFiles Include="$(AssemblyName).pck;$(AssemblyName).json"
+                      Condition="'$(Configuration)' == 'ExportRelease' and '$(MerchantBaseLib)' != 'true' and '$(MerchantRitsuLib)' != 'true'" />
+        </ItemGroup>
+        <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ModTargetDir)" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="./" SkipUnchangedFiles="true" />
+        <Message Text="Copied @(ModFiles->'%(Filename)%(Extension)', ', ') to $(ModTargetDir)" Importance="high" />
     </Target>
 </Project>

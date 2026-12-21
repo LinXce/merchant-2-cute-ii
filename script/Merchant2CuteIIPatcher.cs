@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Bindings.MegaSpine;
@@ -13,7 +13,6 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.Nodes.Vfx.Utilities;
-using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Helpers;
 using Merchant2CuteII.script.Compat;
@@ -33,7 +32,7 @@ internal static class MerchantContextResolver
         return TryGetMerchantSceneRoot(button) is NFakeMerchant;
     }
 
-    private static Node? TryGetMerchantSceneRoot(Node node)
+    internal static Node? TryGetMerchantSceneRoot(Node node)
     {
         Node? current = node;
         while (current != null)
@@ -172,7 +171,7 @@ public static class MerchantRoomFoulPotionPatch
                 return;
             }
 
-            if (!AnimationHelper.TrySetFirstAvailableAnimation(merchantVisual, AnimationLogic.FoulPotionCandidates()))
+            if (!AnimationHelper.TryPlayFoulReaction(merchantVisual))
             {
                 GD.PrintErr($"[Merchant2CuteII] Merchant animation '{AnimationLogic.FoulPotionAnimation}' does not exist or is not ready");
             }
@@ -182,21 +181,12 @@ public static class MerchantRoomFoulPotionPatch
             GD.PrintErr($"[Merchant2CuteII] Error switching foul-potion animation: {ex.Message}");
         }
     }
-
-    /// <summary>投毒动画的候选链由 <see cref="AnimationLogic"/> 统一决定（不暴露给玩家）。</summary>
-    private static string[] FoulAnimationCandidates()
-    {
-        return AnimationLogic.FoulPotionCandidates();
-    }
 }
 
 
 [HarmonyPatch(typeof(SfxCmd), nameof(SfxCmd.Play), new[] { typeof(string), typeof(float) })]
 public static class MerchantVoiceSfxPatch
 {
-    private static readonly System.Collections.Generic.HashSet<string> LoggedUnmapped = new();
-    private static readonly System.Collections.Generic.HashSet<string> LoggedMapped = new();
-
     [HarmonyPrefix]
     public static bool Prefix(string __0, float __1)
     {
@@ -293,6 +283,8 @@ internal static class MerchantVoiceRouter
         }
 
         if (!sfx.Contains("merchant", System.StringComparison.OrdinalIgnoreCase)) return false;
+        if (VersionProfile.ContextualMerchantVoice) return MerchantShopVoice.TryReplace(sfx, volume);
+
         MerchantKind kind = sfx.Contains("reverse_merchant", System.StringComparison.OrdinalIgnoreCase)
             ? MerchantKind.Fake : MerchantKind.Real;
         if (!SkinChangerCompatibility.MayApply(null, kind)) return false;
@@ -331,106 +323,7 @@ internal static class MerchantVoiceRouter
     }
 }
 
-[HarmonyPatch(typeof(NMerchantCharacter), "PlayAnimation")]
-public static class MerchantCharacterPlayAnimationPatch
-{
-    /// <summary>
-    /// **最小介入**：动画存在时完全交给原版（原版自己会设置动画并随机起始时间）；
-    /// 只有换了美术之后动画名不存在时，才由我们挑一个降级动画播放并拦下原版。
-    /// </summary>
-    [HarmonyPrefix]
-    public static bool Prefix(NMerchantCharacter __instance, string __0, bool __1)
-    {
-        string anim = __0;
-        bool loop = __1;
-
-        if (__instance == null)
-        {
-            return true;
-        }
-
-        try
-        {
-            Node? spineNode = TryGetMerchantSpineNode(__instance);
-            if (spineNode == null)
-            {
-                return true; // 找不到 spine 就让原版自己试着播
-            }
-
-            MegaSprite megaSprite = new MegaSprite(spineNode);
-
-            // 1) 正常情况：动画存在 → 原版执行，不做任何干预
-            if (AnimationHelper.HasAnimation(megaSprite, anim))
-            {
-                return true;
-            }
-
-            // 2) 换过美术导致动画名不存在（例：借来的骨架没有 poison）→ 降级播放
-            foreach (string candidate in FallbackAnimationCandidates(anim))
-            {
-                if (!AnimationHelper.HasAnimation(megaSprite, candidate))
-                {
-                    continue;
-                }
-
-                MegaAnimationState animationState = megaSprite.GetAnimationState();
-                if (AnimationHelper.ShouldUseLegacyHandSwitching())
-                {
-                    animationState.BoundObject.Call("set_animation", candidate, loop);
-                }
-                else
-                {
-                    animationState.BoundObject.Call("set_animation", candidate, loop, 0);
-                }
-
-                if (loop)
-                {
-                    MegaTrackEntry? trackEntry = animationState.GetCurrent(0);
-                    trackEntry?.SetTrackTime(trackEntry.GetAnimationEnd() * Rng.Chaotic.NextFloat());
-                }
-
-                GD.Print($"[Merchant2CuteII] Animation '{anim}' missing on current skeleton -> fallback '{candidate}'");
-                return false;
-            }
-
-            GD.Print($"[Merchant2CuteII] Animation '{anim}' not present on current skeleton, skipped.");
-            return false;
-        }
-        catch (System.Exception ex)
-        {
-            GD.PrintErr($"[Merchant2CuteII] Safe merchant animation failed: {ex.Message}");
-            return true; // 出异常也不拦原版
-        }
-    }
-
-    private static Node? TryGetMerchantSpineNode(NMerchantCharacter merchantCharacter)
-    {
-        foreach (Node child in merchantCharacter.GetChildren())
-        {
-            try
-            {
-                _ = new MegaSprite(child);
-                return child;
-            }
-            catch
-            {
-            }
-        }
-
-        if (merchantCharacter.GetChildCount() > 0)
-        {
-            return merchantCharacter.GetChild(0);
-        }
-
-        return null;
-    }
-
-    /// <summary>换骨架后动画名可能不存在：降级链由 <see cref="AnimationLogic"/> 统一决定。</summary>
-    private static string[] FallbackAnimationCandidates(string requested)
-    {
-        return AnimationLogic.FallbackFor(requested);
-    }
-}
+// NMerchantCharacter 是玩家的商店站姿，动画交给游戏和对应角色皮肤处理。
 
 [HarmonyPatch(typeof(NMerchantHand), "_Ready")]
 public static class MerchantHandReadyPatch
@@ -537,6 +430,7 @@ public static class MerchantInventoryLegClosePatch
     [HarmonyPostfix]
     public static void Postfix(NMerchantInventory __instance)
     {
+        if (VersionProfile.ContextualMerchantVoice) MerchantShopVoice.Close(__instance);
         MerchantInventoryLegMotion.TweenLegY(__instance, 0.5f, Tween.TransitionType.Cubic, Tween.EaseType.Out, -1000f);
     }
 }

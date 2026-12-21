@@ -4,7 +4,7 @@ namespace Merchant2CuteII.script.Settings;
 
 /// <summary>
 /// 「哪套美术」在磁盘上对应哪几个 Spine 资源。
-/// 这些路径必须与 PCK 里的实际文件一致（mod 用同名路径覆盖游戏本体资源）。
+/// 桌面端和 Skin Changer 使用原有逻辑路径。iOS 独立加载使用包内专属导出资源。
 ///
 /// 共 4 份资源，按「部位 × 来源」组合：
 /// 身体：merchant_room/top（真）/ fake_merchant_room/top（假）
@@ -19,6 +19,18 @@ public static class SkeletonSetAssets
     // 假商人那套
     private const string FakeHandTres = "res://animations/backgrounds/fake_merchant_room/hand/fake_merchant_hand_skel_data.tres";
     private const string FakeBodyTres = "res://animations/backgrounds/fake_merchant_room/top/fake_merchant_top.tres";
+
+    // 只在独立加载的最后一步转换。管理器依赖原始路径识别皮肤来源。
+    private const string IosRoot = "res://animations/customs/merchant2cute_ii/ios/";
+
+    internal static string IosExport(string path) => path switch
+    {
+        RealHandTres => IosRoot + "real_hand.res",
+        RealBodyTres => IosRoot + "real_body.res",
+        FakeHandTres => IosRoot + "fake_hand.res",
+        FakeBodyTres => IosRoot + "fake_body.res",
+        _ => path,
+    };
 
     /// <summary>手部骨架路径（body 与 hand 各自独立选择，互不影响）。</summary>
     public static string HandTresPath(MerchantKind kind, string handSet)

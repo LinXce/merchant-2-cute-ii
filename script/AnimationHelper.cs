@@ -1,9 +1,7 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using MegaCrit.Sts2.Core.Bindings.MegaSpine;
-using MegaCrit.Sts2.Core.Debug;
-using MegaCrit.Sts2.Core.Helpers;
 using Merchant2CuteII.script.Settings;
 
 namespace Merchant2CuteII.script
@@ -53,30 +51,28 @@ namespace Merchant2CuteII.script
             return false;
         }
 
-        /// <summary>按候选链播放第一个存在的动画（例如 white → foot → default）。</summary>
-        public static bool TrySetFirstAvailableAnimation(Node target, IReadOnlyList<string> candidates)
+        // 让 Spine 自己按实际片长接回待机，避免计时器在离开房间后访问旧骨架。
+        internal static bool TryPlayFoulReaction(Node target)
         {
-            if (target == null || candidates == null || candidates.Count == 0)
+            if (target is not Node2D visual || !visual.IsInsideTree() || visual.IsQueuedForDeletion())
                 return false;
 
-            try
+            var sprite = new MegaSprite(visual);
+            var state = sprite.GetAnimationState();
+            string? idle = AnimationLogic.BodyFallbackChain.FirstOrDefault(name => HasAnimation(sprite, name));
+            string? reaction = AnimationLogic.FoulPotionCandidates().FirstOrDefault(name => HasAnimation(sprite, name));
+            if (reaction == null || idle == null)
             {
-                var ms = new MegaSprite(target);
-                MegaAnimationState state = ms.GetAnimationState();
-                foreach (string name in candidates)
-                {
-                    if (HasAnimation(ms, name) && Play(state, name))
-                    {
-                        return true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                GD.PrintErr($"[Merchant2CuteII] AnimationHelper.TrySetFirstAvailableAnimation failed: {ex.Message}");
+                // 假商人只有静态待机。保留它的骨架、描边和点击区域，用短暂的后仰与变色反馈投药。
+                if (idle != null) Play(state, idle, loop: true);
+                PotionReaction.Play(visual);
+                return true;
             }
 
-            return false;
+            Play(state, reaction);
+            using (state.BoundObject.Call("add_animation", idle, 0f, true, 0)) { }
+            GC.KeepAlive(state);
+            return true;
         }
 
         public static bool HasAnimation(MegaSprite sprite, string animationName)
@@ -91,14 +87,17 @@ namespace Merchant2CuteII.script
             }
         }
 
-        private static bool Play(MegaAnimationState state, string animationName, bool loop = false, int track = 0)
+        internal static bool Play(MegaAnimationState state, string animationName, bool loop = false, int track = 0)
         {
             if (state == null)
             {
                 return false;
             }
 
-            state.BoundObject.Call("set_animation", animationName, loop, track);
+            // 与游戏的 MegaAnimationState.SetAnimation 一样，在调用线程释放返回的轨道对象。
+            // 保留跨版本的动态调用，不释放 SpineSprite 持有的动画状态。
+            using (state.BoundObject.Call("set_animation", animationName, loop, track)) { }
+            GC.KeepAlive(state);
             return true;
         }
     }

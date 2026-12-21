@@ -88,8 +88,17 @@ public static class ModConfig
         public static string? GetMerchantVoicePath(string sfxEvent)
         {
             string language = SettingsHost.Current.Voice.Language;
+            // 假商人只替换商店笑声。受击、战败和其他事件交给原版 FMOD。
+            bool fake = sfxEvent.Contains("reverse_merchant", System.StringComparison.OrdinalIgnoreCase);
+            if (fake && !sfxEvent.EndsWith("reverse_merchant_laugh", System.StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
             string[] candidates = language switch
             {
+                VoiceLanguages.Japanese when fake => new[] { "jp/welcome.mp3" },
+                VoiceLanguages.Chinese when fake => new[] { "zh/welcome2.wav", "zh/welcome1.wav" },
                 VoiceLanguages.Japanese => GetJpCandidates(sfxEvent),
                 VoiceLanguages.Chinese => GetZhCandidates(sfxEvent),
                 _ => System.Array.Empty<string>(),
@@ -114,18 +123,6 @@ public static class ModConfig
 
         private static string[] GetJpCandidates(string sfxEvent)
         {
-            // ---- 假商人（reverse_merchant_*）：同样全部替换成我们的语音 ----
-            if (sfxEvent.Contains("reverse_merchant"))
-            {
-                if (sfxEvent.Contains("laugh"))
-                {
-                    return new[] { "jp/welcome.mp3" };
-                }
-
-                // hurt / die 等战斗音效统一用"不满"语音，避免战斗中突然冒出原版男声
-                return new[] { "jp/disapointment.mp3" };
-            }
-
             // ---- 商店商人（merchant_*）----
             if (sfxEvent.Contains("merchant_welcome"))
             {
@@ -147,18 +144,6 @@ public static class ModConfig
 
         private static string[] GetZhCandidates(string sfxEvent)
         {
-            // ---- 假商人（reverse_merchant_*）----
-            if (sfxEvent.Contains("reverse_merchant"))
-            {
-                if (sfxEvent.Contains("laugh"))
-                {
-                    // 中文有两段欢迎语音，第二段拿来做笑声
-                    return new[] { "zh/welcome2.wav", "zh/welcome1.wav" };
-                }
-
-                return new[] { "zh/disappointment.wav" };
-            }
-
             // ---- 商店商人（merchant_*）----
             if (sfxEvent.Contains("merchant_welcome"))
             {

@@ -1,14 +1,14 @@
 ﻿# [STS2 mod] Merchant 2 Cute II
 
 ![godot](https://img.shields.io/badge/godot-4.5-478cbf?style=flat)
-![dotnet](https://img.shields.io/badge/.NET-8.0-512bd4?style=flat)
-![game](https://img.shields.io/badge/STS2-0.107.1%20~%200.113.x-8a1c1c?style=flat)
-![version](https://img.shields.io/badge/version-2.0.2-red?style=flat)
+![dotnet](https://img.shields.io/badge/.NET-9.0-512bd4?style=flat)
+![game](https://img.shields.io/badge/STS2-0.107.1%20~%200.115.0-8a1c1c?style=flat)
+![version](https://img.shields.io/badge/version-2.1.2-red?style=flat)
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-A texture-replacement mod for **Slay the Spire 2** that turns the merchant (and the reverse merchant) into a cute girl — new Spine art, mix-and-match body/hand sets, and fully replaced voice lines. No gameplay changes.
+A texture-replacement mod for **Slay the Spire 2** that turns the merchant (and the reverse merchant) into a cute girl — new Spine art, mix-and-match body/hand sets, and custom shop voices. No gameplay changes.
 
 Artwork was AI-generated and then edited by hand.
 
@@ -28,25 +28,29 @@ Artwork was AI-generated and then edited by hand.
 
 ## Features
 
-- **Texture replacement only** — merchant art is swapped, gameplay logic is untouched (gold rewards, the reverse merchant's fight transition, dialogue and screen shake all stay vanilla).
+- **Player skin compatibility** — leaves every player's shop-pose animations to the game and their character skin mods. Delayed merchant-hand callbacks skip detached, replaced or deleted nodes.
+
+- **Art and voices** preserve the original gold rewards, dialogue, fight transition and screen shake.
 - **Body / hand sets can be mixed** — pick which art set the body uses and which the hands use, independently, for each merchant.
 - **Hand variants** — `hand` / `barefoot` / `white stockings` / `black stockings`. Which variants are available follows the hand art you picked.
 - **Shop leg texture** — an extra leg image in the normal shop UI. It only appears together with the `hand` variant and can be toggled on/off (default **on**). Blitz shops always hide it without changing the saved preference.
-- **Voice replacement** — vanilla / Japanese / Chinese, with a volume slider (−12 ~ +12 dB). Covers both merchants, including the reverse merchant's laugh and the "thank you" line after a Foul Potion.
+- **Shop voices** on game v0.115.0 and later include vanilla, Chinese, Japanese and US English. Both merchants share the High or Girl voice and a −12 to +12 dB slider. Combat audio stays unchanged.
 - **Legacy config migration** — old `merchant2cute_config.json` is migrated automatically, and legacy key names are still written so downgrading stays safe.
 - **Version tolerant** — no minimum game version is declared; version differences only select a code path (verified on 0.107.1 and 0.111.0).
 
 ## In-game settings
 
-On game 0.113.1+, optional cooperation with **Skin Changer 1.0.36** preserves the original merchant config and console commands. A **Merchant appearance** button is also available on this mod's details page, including before selecting this skin. Deferred settings refreshes only affect the currently selected provider; older games retain their existing runtime path.
+On game 0.113.1+, optional cooperation with **Skin Changer** preserves the original merchant config and console commands. A **Merchant appearance** button is also available on this mod's details page, including before selecting this skin. Deferred settings refreshes only affect the currently selected provider; older games retain their existing runtime path.
 
 The settings service stays available after switching away from this merchant skin, including when Skin Changer removes the skin's runtime patches. Opening the mod details also loads the settings service without activating the skin.
+
+**Blitz** has its own body art and uses the shop merchant's hand settings. On first upgrade, Skin Changer versions with a separate Blitz group inherit this skin from the regular shop if the Blitz choice is missing. Saved vanilla and third-party selections stay unchanged. If only Blitz shows the original merchant, select `Merchant2CuteII` in Skin Changer's Blitz merchant group.
 
 `Settings → Game Settings → 「商人外观」 → 打开设置` opens a full settings page (not a popup), with the same layout as the vanilla settings screen. Changes apply immediately.
 
 <img width="820" alt="settings page" src="README.assets/bbf57a88-c6ec-4193-9733-68d0ab72c55d.png" />
 
-Per merchant you can set **body art**, **hand art** and **hand variant**; the voice section holds language and volume. Everything is stored in `merchant2cute_config.json` under the user data directory, and can also be changed from the console.
+Choose **body art**, **hand art** and **hand variant** separately for each merchant. Under **Merchant voice**, set the language, style and volume. Choose Vanilla to turn replacements off. Everything is stored in `merchant2cute_config.json` under the user data directory, and can also be changed from the console.
 
 ## Installation
 
@@ -54,7 +58,7 @@ Per merchant you can set **body art**, **hand art** and **hand variant**; the vo
 2. Extract it into `Slay the Spire 2/mods/` (create the folder if it does not exist).
 3. Launch the game. If you prefer not to use the console, edit `merchant2cute_config.json` in the user data directory instead.
 
-Targets Slay the Spire 2 **0.107.1 ~ 0.113.x**. No other mods are required. See the validation limits below.
+Targets Slay the Spire 2 **0.107.1 ~ 0.115.0**. No other mods are required. See the validation limits below.
 
 ## Console commands
 
@@ -66,7 +70,12 @@ merchant real|fake body  <own|other>   # body art set (reverse merchant is fixed
 merchant real|fake hand-set <own|other>
 merchant real|fake hand  <hand|foot|white|black|toggle>
 merchant real|fake leg   <on|off|toggle>
-merchant voice <default|jp|zh|toggle|db <value>>
+merchant voice zh high                # Chinese, High
+merchant voice jp girl                # Japanese, Girl
+merchant voice en                     # English, keep current style
+merchant voice tone high|girl          # change style only
+merchant voice default|toggle|status
+merchant voice db <value>
 merchant tune                        # fine-tune the visual offset/scale, per merchant × art set
 ```
 
@@ -77,11 +86,32 @@ merchant tune                        # fine-tune the visual offset/scale, per me
 | 0.107.1 | tested ✔ |
 | 0.111.0 | tested ✔ |
 | 0.113.0 | v2 resource playback, settings persistence and patch signatures checked; final full game regression pending |
+| 0.113.1 to 0.114.x | Legacy voices and optional Skin Changer integration |
+| 0.115.0 | Tested 21 voice groups, persistence and optional Skin Changer 1.0.36 and 1.0.48 with the installed game assembly in headless MegaDot |
 | 0.109.x | expected to work (between the two compatibility thresholds) |
 
-Compatibility is handled with capability flags — a couple of version thresholds decide *which branch* runs, never *whether the mod loads*. Every patch also binds arguments positionally, so renamed parameters cannot break it.
+The new voice routing starts at game v0.115.0. Older or unknown versions retain the legacy vanilla, Japanese and Chinese choices. Branch tests use version overrides on the current game assembly. Full game and two-machine multiplayer tests are pending.
 
 ## Changelog
+
+**v2.1.2**
+
+- Fixes an asset collision on iOS ports that cache the original merchant before loading mods. Both merchants can now use their custom body and hand art. Blitz keeps its own portrait and follows the shop merchant's hand settings.
+- Desktop loading stays the same. Skin Changer still handles selection and resources when it manages this skin.
+- Replace the DLL, PCK and JSON together. Keep your existing settings. Tested with simulated iOS load orders on desktop. Testing on an iOS device is still pending.
+
+**v2.1.1**
+
+- Blitz keeps its own art, six token slots, outline and end animation when the shop merchant borrows the reverse merchant's body.
+- Restores the selected Blitz hand variant under Skin Changer. Live swaps release stale scene ownership and keep the current inventory and purchases.
+- The merchant returns to idle after a foul potion. Borrowed reverse merchant art reacts with a brief tilt and tint, keeping the hitbox in place.
+- Releases temporary Spine objects promptly and aligns the internal and external manifest versions. Art and recordings are unchanged from v2.1.0.
+
+**v2.1.0**
+
+- Adds 282 offline clips for regular shops, Blitz and the reverse merchant. The shop merchant retains the original Chinese High recordings. Japanese uses Base for High and Ono_Anna for Girl.
+- Preserves language and volume. Older settings default to High. Rapid purchases share one response. Closing the shop or changing voice settings stops the current line.
+- Keeps player poses and other skin callbacks in multiplayer. With Skin Changer, each merchant uses the new voices only when its skin is selected.
 
 **v2.0.0**
 

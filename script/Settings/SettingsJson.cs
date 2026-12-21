@@ -15,7 +15,7 @@ namespace Merchant2CuteII.script.Settings;
 ///   "schema": 2,
 ///   "realMerchant": { "bodySet": "own", "handSet": "other", "handVariant": "foot", "showInventoryLeg": true },
 ///   "fakeMerchant": { "bodySet": "own", "handSet": "own",  "handVariant": "hand", "showInventoryLeg": true },
-///   "voice": { "language": "jp", "volumeDb": -3 },
+///   "voice": { "language": "jp", "tone": "high", "volumeDb": -3 },
 ///   "HandVariant": "...", "MerchantVoiceVariant": "...", "ExtraDb": 0   // 旧版字段镜像
 /// }
 /// </code>
@@ -249,6 +249,7 @@ public static class SettingsJson
         return new VoiceSettings
         {
             Language = ReadString(node, "language") ?? fallback.Language,
+            Tone = ReadString(node, "tone") ?? fallback.Tone,
             VolumeDb = ReadFloat(node, "volumeDb") ?? fallback.VolumeDb,
         };
     }
@@ -269,6 +270,7 @@ public static class SettingsJson
         return new JsonObject
         {
             ["language"] = voice.Language,
+            ["tone"] = voice.Tone,
             ["volumeDb"] = Math.Round(voice.VolumeDb, 2),
         };
     }

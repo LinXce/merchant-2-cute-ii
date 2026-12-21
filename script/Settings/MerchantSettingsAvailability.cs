@@ -11,6 +11,8 @@ public static class MerchantSettingsAvailability
 
     public static void EnsureAvailable()
     {
+        // 管理器只接入设置时不会先调用 Mod.Init。
+        SettingsText.ContextualVoice = VersionProfile.ContextualMerchantVoice;
         if (!VersionProfile.SkinChangerCooperation || !SkinChangerCompatibility.IsManaged
             || Engine.GetMainLoop() is not SceneTree tree) return;
         if (ReferenceEquals(tree, _tree)) return;

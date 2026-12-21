@@ -32,8 +32,11 @@ public static class MerchantSceneSkinner
     /// <summary>骨架路径 → 已加载的 Godot 资源（保持引用，避免被 GC）。</summary>
     private static readonly Dictionary<string, Resource> ResourceCache = new();
 
+    private static bool IsIos => OS.HasFeature("ios") || string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
+
     public static void WarmUp()
     {
+        if (IsIos && SkinChangerCompatibility.IsManaged) return;
         foreach (string path in SkeletonSetAssets.AllTresPaths())
         {
             Load(path);
@@ -62,14 +65,13 @@ public static class MerchantSceneSkinner
         int changed = 0;
 
         string handTarget = SkeletonSetAssets.HandTresPath(kind, skin.HandSet);
-        changed += ApplyToHandNodes(root, kind, handTarget);
+        changed += ApplyToHandNodes(root, sceneKind == SceneKind.Blitz, handTarget);
 
         if (sceneKind == SceneKind.Blitz)
         {
-            // v0.113 路径：只有真商人 own 美术有极速专用骨架。
-            // other 仍保留原生身体，不把假商人的整骨架放进极速按钮。
-            int bodyChanged = SkeletonSetAssets.IsFakeBodyArt(kind, skin.BodySet)
-                ? 0 : ApplyToBlitzBodyNodes(root);
+            // 普通商店的身体来源不影响极速商人。只有极速专用骨架能保留代币槽和结算动画。
+            // 选肤归属已经在上面检查，专用资源不可用时仍保留当前骨架。
+            int bodyChanged = ApplyToBlitzBodyNodes(root);
             string bodyStatus = bodyChanged > 0 ? "custom body applied" : "existing body retained";
             GD.Print($"[Merchant2CuteII] blitz merchant: {bodyStatus} ({bodyChanged} body node(s)); "
                      + $"{SkeletonSetAssets.DescribePart(kind, "hand", skin.HandSet)} ({changed} hand node(s) changed)");
@@ -165,7 +167,7 @@ public static class MerchantSceneSkinner
         return changed;
     }
 
-    private static int ApplyToHandNodes(Node root, MerchantKind kind, string target)
+    private static int ApplyToHandNodes(Node root, bool blitz, string target)
     {
         int changed = 0;
         foreach (Node node in Walk(root))
@@ -174,6 +176,8 @@ public static class MerchantSceneSkinner
             {
                 continue;
             }
+
+            if (blitz) SkinChangerCompatibility.PrepareBlitzHand(hand);
 
             // NMerchantHand 的父节点就是承载 spine 的那层
             Node? host = hand.GetParent();
@@ -236,7 +240,7 @@ public static class MerchantSceneSkinner
                 return false;
             }
 
-            Variant current = spineNode.Get("skeleton_data_res");
+            using Variant current = spineNode.Get("skeleton_data_res");
             GodotObject? currentObj = current.AsGodotObject();
             if (currentObj != null && currentObj.GetInstanceId() == target.GetInstanceId())
             {
@@ -246,7 +250,7 @@ public static class MerchantSceneSkinner
             // 场景尚未进树，此时设置是最安全的时机
             spineNode.Set("skeleton_data_res", target);
 
-            Variant after = spineNode.Get("skeleton_data_res");
+            using Variant after = spineNode.Get("skeleton_data_res");
             if (after.AsGodotObject() == null || after.AsGodotObject()!.GetInstanceId() != target.GetInstanceId())
             {
                 GD.PrintErr($"[Merchant2CuteII] failed to set skeleton_data_res on {part} node '{spineNode.Name}'");
@@ -266,12 +270,29 @@ public static class MerchantSceneSkinner
 
     private static Resource? Load(string path)
     {
+        // 只有独立加载进入这里。iOS 可能在挂载 Mod 前就缓存了本体同名 .tres 和贴图。
+        // 使用独立路径作为缓存键，避免改写本体或其它皮肤持有的 Godot 资源。
+        string logicalPath = path;
+        if (IsIos) path = SkeletonSetAssets.IosExport(path);
         if (ResourceCache.TryGetValue(path, out Resource? cached))
         {
             return cached;
         }
 
+        bool iosExport = path != logicalPath;
+        if (iosExport && !ResourceLoader.Exists(path))
+        {
+            GD.PrintErr($"[Merchant2CuteII] iOS export missing, keeping current skeleton: {path}");
+            return null;
+        }
+
         var resource = ResourceLoader.Load<Resource>(path, null, ResourceLoader.CacheMode.Reuse);
+        if (iosExport && (resource == null || !resource.HasMethod("is_skeleton_data_loaded")
+            || !resource.Call("is_skeleton_data_loaded").AsBool()))
+        {
+            GD.PrintErr($"[Merchant2CuteII] iOS export invalid, keeping current skeleton: {path}");
+            return null;
+        }
         if (resource != null)
         {
             ResourceCache[path] = resource;

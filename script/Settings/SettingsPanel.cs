@@ -237,6 +237,16 @@ public static class SettingsPanel
             value => Apply(() => SettingsHost.Current.Voice.Language = VoiceLanguages.Normalize(value)),
             null);
 
+        if (SettingsText.ContextualVoice)
+        {
+            AddRow(column, SettingsText.Field("tone"),
+                () => VoiceTones.All,
+                v => SettingsText.Option(v),
+                () => SettingsHost.Current.Voice.Tone,
+                value => Apply(() => SettingsHost.Current.Voice.Tone = VoiceTones.Normalize(value)),
+                null);
+        }
+
         AddSliderRow(column, SettingsText.Field("volume"));
     }
 

@@ -20,12 +20,11 @@ public static class AnimationLogic
     public static readonly string[] BodyFallbackChain = { "idle_loop", "idle" };
 
     /// <summary>
-    /// 投毒动画的候选链：<c>poison</c> → <c>poison_ol</c> → <c>idle_loop</c> → <c>idle</c>。
-    /// 借用了假商人身体骨架时（没有 poison）会自动落到 idle。
+    /// 投药只尝试反应动画。待机动画始终循环，不能作为一次性反应播放。
     /// </summary>
     public static string[] FoulPotionCandidates()
     {
-        return Build(FoulPotionAnimation, FoulPotionAnimation + "_ol", "idle_loop", "idle");
+        return Build(FoulPotionAnimation, FoulPotionAnimation + "_ol");
     }
 
     /// <summary>任意动画名不存在时的降级链（换骨架后最常见）。</summary>

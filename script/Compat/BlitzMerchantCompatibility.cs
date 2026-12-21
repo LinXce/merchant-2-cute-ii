@@ -22,6 +22,11 @@ public static class BlitzMerchantCompatibility
     private static Resource? _customBody;
     private static readonly PropertyInfo? IsBlitzShopProperty = typeof(MerchantInventory).GetProperty("IsBlitzShop");
 
+    private static readonly PropertyInfo? ChoicesRemainingProperty = typeof(MerchantInventory).GetProperty("BlitzChoicesRemaining");
+
+    internal static bool NoChoicesLeft(NMerchantInventory shop) =>
+        shop.Inventory != null && ChoicesRemainingProperty?.GetValue(shop.Inventory) is int left && left <= 0;
+
     public static bool IsRoom(Node? node) => HasType(node, "NBlitzMerchantRoom");
 
     public static bool IsButton(Node? node) => HasType(node, "NBlitzMerchantButton");
@@ -103,9 +108,12 @@ public static class BlitzMerchantCompatibility
 
     private static bool HasEntry(Resource resource, string method, string name)
     {
-        if (resource.HasMethod(method) && resource.Call(method, name).AsGodotObject() != null)
+        if (resource.HasMethod(method))
         {
-            return true;
+            // find_* 每次都会创建临时 Spine 对象。检查后立即在调用线程断开它的信号。
+            using Variant result = resource.Call(method, name);
+            using GodotObject? entry = result.AsGodotObject();
+            if (entry != null) return true;
         }
 
         GD.PrintErr($"[Merchant2CuteII] blitz custom body missing {method}('{name}'); native body retained");

@@ -48,6 +48,7 @@ public static class SettingsText
         "handVariant" => T("Hand variant", "手部变体"),
         "showLeg" => T("Show leg texture in shop UI", "商店界面显示腿部贴图"),
         "language" => T("Voice language", "语音语言"),
+        "tone" => T("Voice style", "语音音色"),
         "volume" => T("Voice volume", "语音音量"),
         _ => key,
     };
@@ -61,6 +62,9 @@ public static class SettingsText
         "default" => T("Vanilla", "原版"),
         "jp" => T("Japanese", "日语"),
         "zh" => T("Chinese", "中文"),
+        "en" => T("English", "英语"),
+        "high" => T("High", "高音（萝莉音）"),
+        "girl" => T("Girl", "少女音"),
         _ => key,
     };
 
@@ -81,8 +85,8 @@ public static class SettingsText
             "The merchant from the reverse-merchant event. Only the hand art can be changed.",
             "事件里出现的商人。手部可以选择使用哪一套美术。"),
         "bodySet" => T(
-            "Art used for the body (including the shop UI).",
-            "身体（含商店界面）使用的美术。"),
+            "Body art for regular shops. Blitz uses its own merchant art.",
+            "仅影响普通商店。极速商人使用独立立绘。"),
         "handSet" => T(
             "Art used for the hands. White / black stockings are only available with the shop merchant's hand art.",
             "手部使用的美术；白丝、黑丝只有在使用商店商人的手部美术时才可选。"),
@@ -101,6 +105,9 @@ public static class SettingsText
         "bodyLocked" => T(
             "The reverse merchant's body always uses its own art.",
             "假商人的身体固定使用假商人美术。"),
+        "voice" when ContextualVoice => T(
+            "Both merchants share the same voice. Combat sounds stay unchanged.",
+            "两位商人共用语言和音色，战斗保留原声。"),
         "voice" => T(
             "Replaces the merchant's voice lines.",
             "替换商人的语音。"),
@@ -117,7 +124,9 @@ public static class SettingsText
 
     public static string[] HandSetOptions(MerchantKind kind) => SkeletonSets.All;
 
-    public static string[] VoiceLanguageOptions => VoiceLanguages.All;
+    public static bool ContextualVoice { get; internal set; } = true;
+
+    public static string[] VoiceLanguageOptions => ContextualVoice ? VoiceLanguages.All : VoiceLanguages.Legacy;
 
     public static IReadOnlyList<string> All => new[] { Title };
 }

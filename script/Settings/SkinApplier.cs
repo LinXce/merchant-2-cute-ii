@@ -49,7 +49,8 @@ public static class SkinApplier
     /// <summary>对 <c>NMerchantHand</c> 套用它所属商人的手部变体。返回是否成功放了动画。</summary>
     public static bool ApplyToHand(Node? handNode)
     {
-        if (handNode == null || !GodotObject.IsInstanceValid(handNode))
+        if (handNode == null || !GodotObject.IsInstanceValid(handNode)
+            || handNode.IsQueuedForDeletion() || !handNode.IsInsideTree())
         {
             return false;
         }
@@ -94,8 +95,7 @@ public static class SkinApplier
                     continue;
                 }
 
-                sprite.GetAnimationState().BoundObject.Call("set_animation", name, false, 0);
-                return true;
+                return AnimationHelper.Play(sprite.GetAnimationState(), name);
             }
 
             return false;
@@ -105,8 +105,7 @@ public static class SkinApplier
         {
             host.RunWhenSpineReady(sprite, animState =>
             {
-                if (GodotObject.IsInstanceValid(hand) && !hand.IsQueuedForDeletion()
-                    && Compat.SkinChangerCompatibility.MayApply(hand, kind))
+                if (CanApplyHandCallback(hand, host, kind))
                     SetFirstAvailable(animState, sprite, HandVariants.AnimationFallbackChain(SettingsFor(kind).HandVariant));
             });
             return true;
@@ -114,6 +113,12 @@ public static class SkinApplier
 
         return SetFirstAvailable(sprite.GetAnimationState(), sprite, chain);
     }
+
+    public static bool CanApplyHandCallback(Node? hand, Node? host, MerchantKind kind) =>
+        hand != null && host != null && GodotObject.IsInstanceValid(hand) && GodotObject.IsInstanceValid(host)
+        && !hand.IsQueuedForDeletion() && !host.IsQueuedForDeletion()
+        && hand.IsInsideTree() && host.IsInsideTree() && ReferenceEquals(hand.GetParent(), host)
+        && ResolveKind(hand) == kind && Compat.SkinChangerCompatibility.MayApply(hand, kind);
 
     private static bool SetFirstAvailable(MegaAnimationState animState, MegaSprite sprite, string[] chain)
     {
@@ -129,8 +134,7 @@ public static class SkinApplier
                 continue;
             }
 
-            animState.BoundObject.Call("set_animation", name, false, 0);
-            return true;
+            return AnimationHelper.Play(animState, name);
         }
 
         GD.PrintErr("[Merchant2CuteII] No usable hand animation among: " + string.Join(", ", chain));

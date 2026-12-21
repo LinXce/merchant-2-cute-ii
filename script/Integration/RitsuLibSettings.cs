@@ -71,6 +71,15 @@ public static class RitsuLibSettings
                             value => SettingsHost.Current.Voice.Language = SettingsOptions.ToValue(value)),
                         option => Text(option.ToString()));
 
+                    if (SettingsText.ContextualVoice)
+                    {
+                        section.AddEnumChoice("voiceTone", Text("语音音色 / Voice style"),
+                            Binding("voiceTone",
+                                () => SettingsOptions.ToToneOption(SettingsHost.Current.Voice.Tone),
+                                value => SettingsHost.Current.Voice.Tone = SettingsOptions.ToValue(value)),
+                            option => Text(SettingsText.Option(SettingsOptions.ToValue(option))));
+                    }
+
                     section.AddSlider("voiceVolumeDb", Text("音量 / Volume"),
                         Binding("voiceVolumeDb",
                             () => (double)SettingsHost.Current.Voice.VolumeDb,

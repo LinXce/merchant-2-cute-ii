@@ -159,8 +159,10 @@ public static class VoiceLanguages
     public const string Default = "default";
     public const string Japanese = "jp";
     public const string Chinese = "zh";
+    public const string English = "en";
 
-    public static readonly string[] All = { Default, Japanese, Chinese };
+    public static readonly string[] Legacy = { Default, Japanese, Chinese };
+    public static readonly string[] All = { Default, Japanese, Chinese, English };
 
     public static string Normalize(string? value)
     {
@@ -169,9 +171,20 @@ public static class VoiceLanguages
         {
             Japanese or "ja" => Japanese,
             Chinese or "cn" or "zho" => Chinese,
+            English or "eng" => English,
             _ => Default,
         };
     }
+}
+
+public static class VoiceTones
+{
+    public const string High = "high";
+    public const string Girl = "girl";
+    public static readonly string[] All = { High, Girl };
+
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), Girl, StringComparison.OrdinalIgnoreCase) ? Girl : High;
 }
 
 public enum MerchantKind
@@ -232,20 +245,24 @@ public sealed class VoiceSettings
     /// <summary><see cref="VoiceLanguages"/> 之一。</summary>
     public string Language { get; set; } = VoiceLanguages.Default;
 
+    /// <summary>真、假商人共用同一音色。旧版配置没有此字段时保留高音。</summary>
+    public string Tone { get; set; } = VoiceTones.High;
+
     /// <summary>相对原版商人的音量增量（dB），-12 ~ +12。</summary>
     public float VolumeDb { get; set; }
 
     public void Normalize()
     {
         Language = VoiceLanguages.Normalize(Language);
-        VolumeDb = System.Math.Clamp(VolumeDb, -12f, 12f);
+        Tone = VoiceTones.Normalize(Tone);
+        VolumeDb = float.IsFinite(VolumeDb) ? System.Math.Clamp(VolumeDb, -12f, 12f) : 0f;
     }
 
     public float LinearGain => (float)System.Math.Pow(10d, VolumeDb / 20d);
 
     public VoiceSettings Clone()
     {
-        return new VoiceSettings { Language = Language, VolumeDb = VolumeDb };
+        return new VoiceSettings { Language = Language, Tone = Tone, VolumeDb = VolumeDb };
     }
 }
 

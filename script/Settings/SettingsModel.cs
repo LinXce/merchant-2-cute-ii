@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace Merchant2CuteII.script.Settings;
 
@@ -20,8 +21,14 @@ public static class HandVariants
     /// <summary>只有 merchant_room 的手部骨架有。</summary>
     public const string Black = "black";
 
-    /// <summary>merchant_room 手部骨架支持的完整集合。</summary>
-    public static readonly string[] FullSet = { Hand, Foot, White, Black };
+    public const string FootNew = "foot_new";
+    public const string WhiteNew = "white_new";
+    public const string BlackNew = "black_new";
+    public const string WhiteStirrup = "white_stirrup";
+    public const string BlackStirrup = "black_stirrup";
+
+    // 新版只追加在末尾，保留原有下拉框及第三方设置的序号。
+    public static readonly string[] FullSet = { Hand, Foot, White, Black, FootNew, WhiteNew, BlackNew, WhiteStirrup, BlackStirrup };
 
     /// <summary>fake_merchant_room 手部骨架只有这两个。</summary>
     public static readonly string[] HandAndFoot = { Hand, Foot };
@@ -29,13 +36,7 @@ public static class HandVariants
     public static string Normalize(string? value)
     {
         string normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
-        return normalized switch
-        {
-            Foot => Foot,
-            White => White,
-            Black => Black,
-            _ => Hand,
-        };
+        return Array.IndexOf(FullSet, normalized) >= 0 ? normalized : Hand;
     }
 
     public static bool IsKnown(string? value)
@@ -46,7 +47,7 @@ public static class HandVariants
         }
 
         string normalized = value.Trim().ToLowerInvariant();
-        return normalized is Hand or Foot or White or Black;
+        return Array.IndexOf(FullSet, normalized) >= 0;
     }
 
     /// <summary>变体 → Spine 动画名。历史原因 <c>hand</c> 实际对应动画 <c>default</c>。</summary>
@@ -55,19 +56,31 @@ public static class HandVariants
         return variant == Hand ? "default" : variant;
     }
 
-    /// <summary>
-    /// 逐级降级的候选动画名。真商人骨架没有的变体退回 foot → default，
-    /// 与旧版 <c>AnimationHelper</c> 的降级行为一致。
-    /// </summary>
-    public static string[] AnimationFallbackChain(string variant)
+    /// <summary>旧资源和旧配置可用的同款。脚链是单独的 Spine 插槽，不写入变体名。</summary>
+    public static string Classic(string variant) => variant switch
     {
-        string primary = ToAnimationName(variant);
-        return variant switch
-        {
-            White or Black => new[] { primary, Foot, "default" },
-            Foot => new[] { Foot, "default" },
-            _ => new[] { "default" },
-        };
+        FootNew => Foot,
+        WhiteNew or WhiteStirrup => White,
+        BlackNew or BlackStirrup => Black,
+        _ => variant,
+    };
+
+    public static string[] AnimationFallbackChain(string variant) => AnimationFallbackChain(variant, false);
+
+    public static string[] AnimationFallbackChain(string variant, bool showAnklet)
+    {
+        string current = Normalize(variant);
+        if (current == Hand) return new[] { "default" };
+
+        // 旧 PCK 没有脚链或新版时先保留所选款式，再尝试裸足和手。
+        string classic = Classic(current);
+        var names = new List<string>(5);
+        if (showAnklet) names.Add(current + "_anklet");
+        names.Add(current);
+        if (classic != current) names.Add(classic);
+        if (classic != Foot) names.Add(Foot);
+        names.Add("default");
+        return names.ToArray();
     }
 
     public static string DisplayName(string variant)
@@ -77,6 +90,11 @@ public static class HandVariants
             Foot => "Foot",
             White => "White",
             Black => "Black",
+            FootNew => "Barefoot (New)",
+            WhiteNew => "White (New)",
+            BlackNew => "Black (New)",
+            WhiteStirrup => "White stirrups",
+            BlackStirrup => "Black stirrups",
             _ => "Hand",
         };
     }
@@ -88,7 +106,7 @@ public static class HandVariants
     ///
     /// 这里按**真正加载的那副手部骨架**判定，而不是按商人身份：
     /// 真商人借了假商人的手（handSet=other）→ 只剩 hand/foot；
-    /// 假商人借了真商人的手（handSet=other）→ 反而能用 white/black。
+    /// 假商人借了真商人的手（handSet=other）→ 支持全部八款脚部变体和可选脚链。
     /// </summary>
     public static string[] Allowed(MerchantKind kind, string handSet)
     {
@@ -97,7 +115,7 @@ public static class HandVariants
 
     public static bool IsAllowed(MerchantKind kind, string handSet, string? value)
     {
-        return Array.IndexOf(Allowed(kind, handSet), Normalize(value)) >= 0;
+        return IsKnown(value) && Array.IndexOf(Allowed(kind, handSet), Normalize(value)) >= 0;
     }
 
     /// <summary>把不适用于当前手部骨架的变体夹回 <c>foot</c>（旧版也是这个降级方向）。</summary>
@@ -107,7 +125,7 @@ public static class HandVariants
         return Array.IndexOf(Allowed(kind, handSet), normalized) >= 0 ? normalized : Foot;
     }
 
-    /// <summary>按当前可选集合循环（4 态或 2 态）。</summary>
+    /// <summary>按当前手部美术的可选集合循环。</summary>
     public static string NextFor(MerchantKind kind, string handSet, string current)
     {
         string[] allowed = Allowed(kind, handSet);
@@ -214,6 +232,31 @@ public sealed class MerchantSkinSettings
     /// <summary>购物界面那条腿的装饰是否显示（只对真商人有意义）。</summary>
     public bool ShowInventoryLeg { get; set; } = true;
 
+    /// <summary>仅商店手部美术的八种脚型支持可拆卸脚链。切换美术时保留开关。</summary>
+    public bool ShowAnklet { get; set; }
+
+    // The selected variant remains compatible with the active skeleton. Keep the
+    // other art's last selection separately, including while the game is closed.
+    public string? InactiveHandVariant { get; set; }
+
+    public void SwitchHandSet(MerchantKind kind, string value)
+    {
+        string next = SkeletonSets.Normalize(value);
+        if (next == SkeletonSets.Normalize(HandSet)) return;
+        string previous = HandVariants.NormalizeFor(kind, HandSet, HandVariant);
+        HandVariant = HandVariants.IsAllowed(kind, next, InactiveHandVariant)
+            ? HandVariants.Normalize(InactiveHandVariant)
+            : HandVariants.NormalizeFor(kind, next, previous);
+        InactiveHandVariant = previous;
+        HandSet = next;
+    }
+
+    public bool CanToggleAnklet(MerchantKind kind) =>
+        !SkeletonSetAssets.IsFakeHandArt(kind, HandSet) && SettingsJson.IsFootLike(HandVariant);
+
+    public string[] HandAnimations(MerchantKind kind) =>
+        HandVariants.AnimationFallbackChain(HandVariant, ShowAnklet && CanToggleAnklet(kind));
+
     public MerchantSkinSettings Clone()
     {
         return new MerchantSkinSettings
@@ -221,7 +264,9 @@ public sealed class MerchantSkinSettings
             BodySet = BodySet,
             HandSet = HandSet,
             HandVariant = HandVariant,
+            InactiveHandVariant = InactiveHandVariant,
             ShowInventoryLeg = ShowInventoryLeg,
+            ShowAnklet = ShowAnklet,
         };
     }
 
@@ -237,6 +282,8 @@ public sealed class MerchantSkinSettings
 
         HandSet = SkeletonSets.Normalize(HandSet);
         HandVariant = HandVariants.NormalizeFor(kind, HandSet, HandVariant);
+        InactiveHandVariant = HandVariants.IsAllowed(kind, SkeletonSets.Next(HandSet), InactiveHandVariant)
+            ? HandVariants.Normalize(InactiveHandVariant) : null;
     }
 }
 

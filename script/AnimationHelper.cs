@@ -70,7 +70,9 @@ namespace Merchant2CuteII.script
             }
 
             Play(state, reaction);
-            using (state.BoundObject.Call("add_animation", idle, 0f, true, 0)) { }
+            using (ShouldUseLegacyHandSwitching()
+                ? state.BoundObject.Call("add_animation", idle, 0f, true)
+                : state.BoundObject.Call("add_animation", idle, 0f, true, 0)) { }
             GC.KeepAlive(state);
             return true;
         }
@@ -79,7 +81,17 @@ namespace Merchant2CuteII.script
         {
             try
             {
-                return sprite.HasAnimation(animationName);
+                if (!Compat.VersionProfile.IsPublic1111)
+                    return sprite.HasAnimation(animationName);
+
+                // 0.111.1 的 HasAnimation 会把临时动画留给终结器线程。
+                // 和新版游戏一样在查询线程释放 find_animation 返回的对象，保留共享骨架。
+                using Variant data = sprite.BoundObject.Get("skeleton_data_res");
+                if (data.AsGodotObject() is not Resource skeleton) return false;
+                using Variant result = skeleton.Call("find_animation", animationName);
+                using GodotObject? animation = result.AsGodotObject();
+                GC.KeepAlive(skeleton);
+                return animation != null;
             }
             catch
             {
@@ -96,7 +108,9 @@ namespace Merchant2CuteII.script
 
             // 与游戏的 MegaAnimationState.SetAnimation 一样，在调用线程释放返回的轨道对象。
             // 保留跨版本的动态调用，不释放 SpineSprite 持有的动画状态。
-            using (state.BoundObject.Call("set_animation", animationName, loop, track)) { }
+            using (ShouldUseLegacyHandSwitching()
+                ? state.BoundObject.Call("set_animation", animationName, loop)
+                : state.BoundObject.Call("set_animation", animationName, loop, track)) { }
             GC.KeepAlive(state);
             return true;
         }

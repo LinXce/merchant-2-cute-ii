@@ -1,6 +1,6 @@
 
 merchanthand.png
-size: 1980,1728
+size: 2752,3784
 format: RGBA8888
 filter: Linear,Linear
 repeat: none
@@ -38,4 +38,46 @@ white
   size: 441, 1622
   orig: 922, 1638
   offset: 297, 0
+  index: -1
+foot_new
+  rotate: false
+  xy: 4, 1732
+  size: 544, 2048
+  orig: 544, 2048
+  offset: 0, 0
+  index: -1
+white_new
+  rotate: false
+  xy: 554, 1732
+  size: 544, 2048
+  orig: 544, 2048
+  offset: 0, 0
+  index: -1
+black_new
+  rotate: false
+  xy: 1104, 1732
+  size: 544, 2048
+  orig: 544, 2048
+  offset: 0, 0
+  index: -1
+white_stirrup
+  rotate: false
+  xy: 1654, 1732
+  size: 544, 2048
+  orig: 544, 2048
+  offset: 0, 0
+  index: -1
+black_stirrup
+  rotate: false
+  xy: 2204, 1732
+  size: 544, 2048
+  orig: 544, 2048
+  offset: 0, 0
+  index: -1
+anklet
+  rotate: false
+  xy: 2000, 8
+  size: 480, 1440
+  orig: 480, 1440
+  offset: 0, 0
   index: -1

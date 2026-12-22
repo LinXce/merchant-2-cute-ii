@@ -19,16 +19,38 @@ public static class MerchantRuntime
         return SettingsJson.ShouldShowInventoryLeg(SettingsHost.Current.For(kind), kind);
     }
 
-    public static bool ShouldShowInventoryLegFor(MerchantKind kind, Node context) =>
-        !Compat.BlitzMerchantCompatibility.IsInBlitzShop(context) && ShouldShowInventoryLeg(kind);
+    public static bool ShouldShowInventoryLegFor(MerchantKind kind, Node context)
+    {
+        if (kind != MerchantKind.Real || !GodotObject.IsInstanceValid(context) || context.IsQueuedForDeletion()
+            || SkinApplier.ResolveKind(context) == MerchantKind.Fake
+            || Compat.BlitzMerchantCompatibility.IsInBlitzShop(context)) return false;
+
+        // 创建时传入库存，刷新时传入库存的装饰子节点。两次使用同一份已装载的美术。
+        var owner = context is TextureRect ? context.GetParent() : context;
+        if (owner is not NMerchantInventory inventory) return ShouldShowInventoryLeg(kind);
+        return !inventory.IsQueuedForDeletion() && SettingsJson.ShouldShowInventoryLeg(
+            SkinApplier.ForMountedArt(kind, inventory), kind);
+    }
+
+    internal static void WatchAppearance()
+    {
+        static (string, string, string, bool, bool) Art(MerchantSkinSettings s) =>
+            (s.BodySet, s.HandSet, s.HandVariant, s.ShowInventoryLeg, s.ShowAnklet);
+
+        var previous = (Art(SettingsHost.Current.RealMerchant), Art(SettingsHost.Current.FakeMerchant));
+        SettingsHost.Changed += () =>
+        {
+            var next = (Art(SettingsHost.Current.RealMerchant), Art(SettingsHost.Current.FakeMerchant));
+            if (next == previous) return;
+            previous = next;
+            RefreshAll();
+        };
+    }
 
     /// <summary>重新套用所有设置到当前场景树。返回受影响的手部节点数量。</summary>
     public static int RefreshAll()
     {
         if (Compat.SkinChangerCompatibility.TryRefresh(out int managedCount)) return managedCount;
-        // 注意：这里**不能** SkinApplier.ForgetAll()。
-        // 缓存记录的是「这根骨架当前被我换成了哪套」；清掉之后，玩家从"另一套"切回"本套"时
-        // NeedsSkeletonSwap 会因为"没动过 + 选的是 own"而跳过，导致画面停留在借来的美术上。
         SceneTree? tree = Engine.GetMainLoop() as SceneTree;
         Node? sceneRoot = tree?.Root;
         if (sceneRoot == null)
@@ -37,7 +59,6 @@ public static class MerchantRuntime
         }
 
         int hands = 0;
-        var visited = new HashSet<ulong>();
         Walk(sceneRoot, node =>
         {
             if (node is NMerchantHand hand)
@@ -87,14 +108,14 @@ public static class MerchantRuntime
 
     private static void Walk(Node root, Action<Node> visit)
     {
-        if (root == null)
+        if (root == null || !GodotObject.IsInstanceValid(root) || root.IsQueuedForDeletion())
         {
             return;
         }
 
         foreach (Node child in root.GetChildren())
         {
-            if (child == null)
+            if (child == null || !GodotObject.IsInstanceValid(child) || child.IsQueuedForDeletion())
             {
                 continue;
             }
@@ -105,7 +126,7 @@ public static class MerchantRuntime
             }
             catch (Exception ex)
             {
-                GD.PrintErr($"[Merchant2CuteII] Runtime visit failed on {child.Name}: {ex.Message}");
+                GD.PrintErr($"[Merchant2CuteII] Runtime visit failed: {ex.Message}");
             }
 
             Walk(child, visit);
@@ -117,10 +138,11 @@ public static class MerchantRuntime
     {
         ModSettings s = SettingsHost.Current;
         return string.Format(
-            "real[body={0}, handSet={1}, hand={2}, leg={3}] fake[body={4}, handSet={5}, hand={6}] voice[lang={7}, db={8:+0.##;-0.##;0}, tone={9}]",
+            "real[body={0}, handSet={1}, hand={2}, leg={3}, anklet={10}] fake[body={4}, handSet={5}, hand={6}, anklet={11}] voice[lang={7}, db={8:+0.##;-0.##;0}, tone={9}]",
             s.RealMerchant.BodySet, s.RealMerchant.HandSet, s.RealMerchant.HandVariant,
             s.RealMerchant.ShowInventoryLeg ? "on" : "off",
             s.FakeMerchant.BodySet, s.FakeMerchant.HandSet, s.FakeMerchant.HandVariant,
-            s.Voice.Language, s.Voice.VolumeDb, SettingsText.ContextualVoice ? s.Voice.Tone : "legacy");
+            s.Voice.Language, s.Voice.VolumeDb, SettingsText.ContextualVoice ? s.Voice.Tone : "legacy",
+            s.RealMerchant.ShowAnklet ? "on" : "off", s.FakeMerchant.ShowAnklet ? "on" : "off");
     }
 }

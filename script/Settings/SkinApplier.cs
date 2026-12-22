@@ -46,6 +46,23 @@ public static class SkinApplier
         return SettingsHost.Current.For(kind);
     }
 
+    // 骨架和购买页装饰在本次进店时确定。玩家可以在店内为下次进店选择
+    // 另一套来源，新来源的款式不能提前套到旧骨架。热换肤会建立新的节点。
+    private sealed record MountedArt(string BodySet, string HandSet);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, MountedArt> Mounted = new();
+
+    internal static MerchantSkinSettings ForMountedArt(MerchantKind kind, Node host)
+    {
+        var selected = SettingsFor(kind);
+        var art = Mounted.GetValue(host, _ => new MountedArt(selected.BodySet, selected.HandSet));
+        if (art.HandSet == selected.HandSet && art.BodySet == selected.BodySet) return selected;
+
+        var active = selected.Clone();
+        active.BodySet = art.BodySet;
+        active.SwitchHandSet(kind, art.HandSet);
+        return active;
+    }
+
     /// <summary>对 <c>NMerchantHand</c> 套用它所属商人的手部变体。返回是否成功放了动画。</summary>
     public static bool ApplyToHand(Node? handNode)
     {
@@ -62,18 +79,18 @@ public static class SkinApplier
         }
 
         Node? host = handNode.GetParent();
-        if (!Compat.SkinChangerCompatibility.MayApply(handNode, kind.Value)) return false;
-        if (host == null)
+        if (host == null || !GodotObject.IsInstanceValid(host) || host.IsQueuedForDeletion()
+            || !Compat.SkinChangerCompatibility.MayApply(handNode, kind.Value))
         {
             return false;
         }
 
-        MerchantSkinSettings skin = SettingsFor(kind.Value);
+        MerchantSkinSettings skin = ForMountedArt(kind.Value, host);
 
         try
         {
             var sprite = new MegaSprite(host);
-            return ApplyHandVariant(handNode, kind.Value, host, sprite, skin.HandVariant);
+            return ApplyHandVariant(handNode, kind.Value, host, sprite, skin);
         }
         catch (Exception ex)
         {
@@ -82,15 +99,15 @@ public static class SkinApplier
         }
     }
 
-    private static bool ApplyHandVariant(Node hand, MerchantKind kind, Node host, MegaSprite sprite, string variant)
+    private static bool ApplyHandVariant(Node hand, MerchantKind kind, Node host, MegaSprite sprite, MerchantSkinSettings skin)
     {
-        string[] chain = HandVariants.AnimationFallbackChain(variant);
+        string[] chain = skin.HandAnimations(kind);
 
         if (AnimationHelper.ShouldUseLegacyHandSwitching())
         {
             foreach (string name in chain)
             {
-                if (!sprite.HasAnimation(name))
+                if (!AnimationHelper.HasAnimation(sprite, name))
                 {
                     continue;
                 }
@@ -101,12 +118,26 @@ public static class SkinApplier
             return false;
         }
 
+        return ApplyWhenReady(hand, kind, host, sprite, chain);
+    }
+
+    // Keep newer game APIs out of the method the pre-0.108 JIT must resolve.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool ApplyWhenReady(Node hand, MerchantKind kind, Node host, MegaSprite sprite, string[] chain)
+    {
         if (!sprite.IsAnimationStateReady())
         {
             host.RunWhenSpineReady(sprite, animState =>
             {
-                if (CanApplyHandCallback(hand, host, kind))
-                    SetFirstAvailable(animState, sprite, HandVariants.AnimationFallbackChain(SettingsFor(kind).HandVariant));
+                try
+                {
+                    if (CanApplyHandCallback(hand, host, kind))
+                        SetFirstAvailable(animState, sprite, ForMountedArt(kind, host).HandAnimations(kind));
+                }
+                catch (Exception ex)
+                {
+                    GD.PrintErr($"[Merchant2CuteII] Skipped delayed hand animation: {ex.Message}");
+                }
             });
             return true;
         }
@@ -129,7 +160,7 @@ public static class SkinApplier
 
         foreach (string name in chain)
         {
-            if (!sprite.HasAnimation(name))
+            if (!AnimationHelper.HasAnimation(sprite, name))
             {
                 continue;
             }

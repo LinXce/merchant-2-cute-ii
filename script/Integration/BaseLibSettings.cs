@@ -14,7 +14,7 @@ namespace Merchant2CuteII.script.Integration;
 /// （BaseLib 界面 / 自带面板 / RitsuLib 页面 / 控制台）读写同一份内存模型。
 ///
 /// 身体和手部是两个独立开关（支持跨模型混搭）；手部变体的可用集合取决于手部美术，
-/// 这里列全部 4 项，由 <see cref="HandVariants.NormalizeFor"/> 兜底夹取。
+/// 这里列全部 9 项，由 <see cref="HandVariants.NormalizeFor"/> 兜底夹取。
 /// </summary>
 public sealed class MerchantBaseLibConfig : SimpleModConfig
 {
@@ -59,12 +59,7 @@ public sealed class MerchantBaseLibConfig : SimpleModConfig
     public static SkeletonSetOption RealHandSet
     {
         get => SettingsOptions.ToSetOption(SettingsHost.Current.RealMerchant.HandSet);
-        set => Set(() =>
-        {
-            MerchantSkinSettings skin = SettingsHost.Current.RealMerchant;
-            skin.HandSet = SettingsOptions.ToValue(value);
-            skin.HandVariant = HandVariants.NormalizeFor(MerchantKind.Real, skin.HandSet, skin.HandVariant);
-        });
+        set => Set(() => SettingsHost.Current.RealMerchant.SwitchHandSet(MerchantKind.Real, SettingsOptions.ToValue(value)));
     }
 
     public static HandVariantOption RealHandVariant
@@ -75,6 +70,12 @@ public sealed class MerchantBaseLibConfig : SimpleModConfig
             MerchantSkinSettings skin = SettingsHost.Current.RealMerchant;
             skin.HandVariant = HandVariants.NormalizeFor(MerchantKind.Real, skin.HandSet, SettingsOptions.ToValue(value));
         });
+    }
+
+    public static bool RealShowAnklet
+    {
+        get => SettingsHost.Current.RealMerchant.ShowAnklet;
+        set => SetAnklet(MerchantKind.Real, value);
     }
 
     /// <summary>购物界面腿：借用另一套美术时不可用（读取恒为 false，写入被忽略）。</summary>
@@ -103,12 +104,7 @@ public sealed class MerchantBaseLibConfig : SimpleModConfig
     public static SkeletonSetOption FakeHandSet
     {
         get => SettingsOptions.ToSetOption(SettingsHost.Current.FakeMerchant.HandSet);
-        set => Set(() =>
-        {
-            MerchantSkinSettings skin = SettingsHost.Current.FakeMerchant;
-            skin.HandSet = SettingsOptions.ToValue(value);
-            skin.HandVariant = HandVariants.NormalizeFor(MerchantKind.Fake, skin.HandSet, skin.HandVariant);
-        });
+        set => Set(() => SettingsHost.Current.FakeMerchant.SwitchHandSet(MerchantKind.Fake, SettingsOptions.ToValue(value)));
     }
 
     public static HandVariantOption FakeHandVariant
@@ -119,6 +115,18 @@ public sealed class MerchantBaseLibConfig : SimpleModConfig
             MerchantSkinSettings skin = SettingsHost.Current.FakeMerchant;
             skin.HandVariant = HandVariants.NormalizeFor(MerchantKind.Fake, skin.HandSet, SettingsOptions.ToValue(value));
         });
+    }
+
+    public static bool FakeShowAnklet
+    {
+        get => SettingsHost.Current.FakeMerchant.ShowAnklet;
+        set => SetAnklet(MerchantKind.Fake, value);
+    }
+
+    private static void SetAnklet(MerchantKind kind, bool value)
+    {
+        if (SettingsHost.Current.For(kind).CanToggleAnklet(kind))
+            Set(() => SettingsHost.Current.For(kind).ShowAnklet = value);
     }
 
     // ---------------------------------------------------------------- voice

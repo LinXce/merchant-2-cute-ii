@@ -4,6 +4,7 @@ using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom;
@@ -28,11 +29,17 @@ internal static class MerchantShopVoice
     }
 
     private static readonly ConditionalWeakTable<NMerchantInventory, Visit> Visits = new();
+    // 0.111.1 没有 MerchantEntry.Player，管理器会在执行语音分支前检查整个 DLL。
+    // 仅在本地玩家归属明确时替换购买音效，接口缺失或商品未绑定时保留游戏原声。
+    private static readonly System.Reflection.PropertyInfo? EntryPlayer = typeof(MerchantEntry).GetProperty("Player");
+    private static bool IsLocalEntry(MerchantEntry? entry) =>
+        entry != null && EntryPlayer?.GetValue(entry) is Player owner && LocalContext.IsMe(owner);
+
     private static bool _reported;
 
     internal static void Initialize()
     {
-        SettingsHost.Changed += MerchantVoicePlayer.StopActive;
+        SettingsHost.Changed += MerchantVoicePlayer.SyncActiveSettings;
         try { CombatManager.Instance.CombatSetUp += _ => MerchantVoicePlayer.StopActive(); }
         catch (Exception ex) { Report(ex.Message); }
     }
@@ -76,7 +83,7 @@ internal static class MerchantShopVoice
         };
         if (!Live(shop) || !LocalContext.IsMe(shop!.Inventory?.Player)) return null;
         if (source is NMerchantInventory inventory && inventory != shop) return null;
-        if (source is NMerchantSlot slot && (!shop.IsAncestorOf(slot) || !LocalContext.IsMe(slot.Entry.Player))) return null;
+        if (source is NMerchantSlot slot && (!shop.IsAncestorOf(slot) || !IsLocalEntry(slot.Entry))) return null;
 
         if (scene is NFakeMerchant) kind = MerchantKind.Fake;
         else if (shop is NFakeMerchantInventory) return null;
@@ -127,7 +134,7 @@ internal static class MerchantShopVoice
                 };
             }
 
-            if (scope.Status != PurchaseStatus.Success || !LocalContext.IsMe(scope.Entry?.Player)) return false;
+            if (scope.Status != PurchaseStatus.Success || !IsLocalEntry(scope.Entry)) return false;
             visit.Responded = true;
             if (fake) return Play("fake_buy", 3);
             // 库存先更新剩余次数，随后 UI 才发感谢音，额外次数也已计入。

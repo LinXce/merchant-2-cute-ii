@@ -56,7 +56,8 @@ internal sealed class MerchantVoiceScope
     internal void Restore() => Current.Value = _previous;
 }
 
-[HarmonyPatch(typeof(NMerchantInventory), nameof(NMerchantInventory.ShowOpenInventory), new System.Type[0])]
+// 公开版 0.111.1 没有这个方法。只在新版语音分支启用时让 Harmony 按名称解析。
+[HarmonyPatch(typeof(NMerchantInventory), "ShowOpenInventory", new System.Type[0])]
 internal static class VoiceOpenPatch
 {
     [HarmonyPrepare] static bool Prepare() => VersionProfile.ContextualMerchantVoice;

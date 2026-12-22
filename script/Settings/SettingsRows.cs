@@ -1,312 +1,146 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using static Merchant2CuteII.script.Settings.SettingsTheme;
 
 namespace Merchant2CuteII.script.Settings;
 
-/// <summary>
-/// 设置行的构造工具（原版设置界面的排版：居中标题、分组 + 分隔线、
-/// 左字段名 + 右控件、行下灰色小字）。
-///
-/// 供子菜单页 <see cref="MerchantSettingsSubmenu"/> 使用；控件外观继承所在场景的 Theme。
-/// </summary>
+/// <summary>两种设置入口共用的控件及绑定。刷新时只更新值，保留焦点和滚动位置。</summary>
 public static class SettingsRows
 {
-    public static void AddSaveStatus(VBoxContainer column, List<Action> refreshers)
-    {
-        var label = HintLabel(string.Empty);
-        column.AddChild(label);
-        void Refresh()
-        {
-            if (!GodotObject.IsInstanceValid(label)) return;
-            bool chinese = SettingsText.Language != UiLanguage.English;
-            string status = SettingsStore.LastSaveSucceeded == false
-                ? (chinese ? "保存失败：" : "Save failed: ") + SettingsStore.LastError
-                : SettingsStore.LastSaveSucceeded == true
-                    ? (chinese ? "已自动保存。" : "Saved automatically.")
-                    : (chinese ? "修改后自动保存。" : "Changes are saved automatically.");
-            label.Text = status + "\n" + (chinese
-                ? "身体与手部美术在下次进入商店时应用；手脚变体和语音即时生效。"
-                : "Body and hand art apply on your next shop visit; hand variants and voice apply immediately.")
-                + "\n" + ProjectSettings.GlobalizePath(SettingsStore.ActivePath);
-        }
-        refreshers.Add(Refresh);
-        Refresh();
-    }
+    private const int EditorWidth = 320;
 
-    public static void AddTitle(VBoxContainer column, string text)
+    private static HBoxContainer Row(VBoxContainer column, string text, Control control, string? hint, Label? reason = null)
     {
-        var title = new Label
+        if (column.GetChildCount() > 0) column.AddChild(Divider());
+        var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 64), TooltipText = hint ?? "" };
+        row.AddThemeConstantOverride("separation", 14);
+        var caption = new VBoxContainer
         {
-            Text = text,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center
         };
-        SettingsTheme.ApplyTitle(title);
-        column.AddChild(title);
-        column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
+        caption.AddThemeConstantOverride("separation", 0);
+        caption.AddChild(Label(text, 24, Text));
+        if (reason != null) caption.AddChild(reason);
+        row.AddChild(caption);
+        control.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        control.TooltipText = row.TooltipText;
+        row.AddChild(control);
+        var inset = new MarginContainer();
+        inset.AddThemeConstantOverride("margin_left", 12);
+        inset.AddThemeConstantOverride("margin_right", 12);
+        inset.AddChild(row);
+        column.AddChild(inset);
+        return row;
     }
 
-    public static void AddSection(VBoxContainer column, string title, string? hint)
+    private static void AddDropdownRow(
+        VBoxContainer column, string label,
+        Func<string[]> optionsProvider, Func<string, string> optionLabelProvider,
+        Func<string> readCurrent, Action<string> onSelected, string? hint, List<Action>? refreshers)
     {
-        column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10) });
-
-        var label = new Label { Text = title, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        SettingsTheme.ApplySection(label);
-        column.AddChild(label);
-
-        if (!string.IsNullOrEmpty(hint))
-        {
-            column.AddChild(HintLabel(hint));
-        }
-
-        column.AddChild(new HSeparator());
-    }
-
-    public static OptionButton AddDropdownRow(
-        VBoxContainer column,
-        string label,
-        Func<string[]> optionsProvider,
-        Func<string, string> optionLabelProvider,
-        Func<string> readCurrent,
-        Action<string> onSelected,
-        string? hint,
-        List<Action>? refreshers = null)
-    {
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 12);
-
-        var text = new Label
-        {
-            Text = label,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        SettingsTheme.ApplyField(text);
-
         var dropdown = new OptionButton
         {
-            CustomMinimumSize = new Vector2(300, 40),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            CustomMinimumSize = new Vector2(EditorWidth, 52), FitToLongestItem = false
         };
-
-        var built = new List<string>();
-        void Rebuild(string[] options)
+        Dropdown(dropdown);
+        Row(column, label, dropdown, hint);
+        string[] built = Array.Empty<string>();
+        void Refresh()
         {
-            dropdown.Clear();
-            built.Clear();
-            for (int i = 0; i < options.Length; i++)
-            {
-                dropdown.AddItem(optionLabelProvider(options[i]), i);
-                built.Add(options[i]);
-            }
-        }
-
-        Rebuild(optionsProvider());
-        dropdown.Selected = Math.Max(0, built.IndexOf(readCurrent()));
-        dropdown.ItemSelected += index =>
-        {
-            if (index >= 0 && index < built.Count) onSelected(built[(int)index]);
-        };
-
-        refreshers?.Add(() =>
-        {
-            if (!GodotObject.IsInstanceValid(dropdown))
-            {
-                return;
-            }
-
+            if (!GodotObject.IsInstanceValid(dropdown)) return;
             string[] options = optionsProvider();
             if (!built.SequenceEqual(options))
             {
-                Rebuild(options);
+                dropdown.Clear();
+                built = options;
+                for (int i = 0; i < options.Length; i++)
+                    dropdown.AddItem(optionLabelProvider(options[i]), i);
             }
-
-            int index = built.IndexOf(readCurrent());
-            if (index >= 0)
-            {
-                dropdown.Selected = index;
-            }
-        });
-
-        row.AddChild(text);
-        row.AddChild(dropdown);
-        column.AddChild(row);
-
-        if (!string.IsNullOrEmpty(hint))
-        {
-            column.AddChild(HintLabel(hint));
+            dropdown.Selected = Math.Max(0, Array.IndexOf(built, readCurrent()));
         }
-
-        column.AddChild(new HSeparator());
-        return dropdown;
+        Refresh();
+        refreshers?.Add(Refresh);
+        dropdown.ItemSelected += index =>
+        {
+            if (index >= 0 && index < built.Length) onSelected(built[(int)index]);
+        };
     }
 
-    public static void AddStaticRow(VBoxContainer column, string label, string value, string? hint)
+    private static void AddStaticRow(VBoxContainer column, string label, string value, string? hint)
     {
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 12);
-
-        var text = new Label
-        {
-            Text = label,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        SettingsTheme.ApplyField(text);
-
-        var valueLabel = new Label
-        {
-            Text = value,
-            CustomMinimumSize = new Vector2(300, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        SettingsTheme.ApplyValue(valueLabel);
-
-        row.AddChild(text);
-        row.AddChild(valueLabel);
-        column.AddChild(row);
-
-        if (!string.IsNullOrEmpty(hint))
-        {
-            column.AddChild(HintLabel(hint));
-        }
-
-        column.AddChild(new HSeparator());
+        var fixedArt = Label(value + SettingsText.T("  (fixed)", "  （固定）"), 20, Hint);
+        fixedArt.CustomMinimumSize = new Vector2(EditorWidth, 46);
+        fixedArt.HorizontalAlignment = HorizontalAlignment.Center;
+        Row(column, label, fixedArt, hint);
     }
 
-    public static CheckBox AddToggleRow(
-        VBoxContainer column,
-        string label,
-        Func<bool> readValue,
-        Func<bool> readEnabled,
-        Action<bool> onToggled,
-        Func<string> hintProvider,
-        List<Action>? refreshers = null)
+    private static void AddToggleRow(
+        VBoxContainer column, string label, Func<bool> readValue, Func<bool> readEnabled,
+        Action<bool> onToggled, Func<string> hintProvider, List<Action>? refreshers)
     {
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 12);
-
-        var text = new Label
+        var check = new CheckBox { CustomMinimumSize = new Vector2(64, 64) };
+        Tickbox(check);
+        var editor = new Control { CustomMinimumSize = new Vector2(EditorWidth, 64) };
+        editor.AddChild(check);
+        check.Size = check.CustomMinimumSize;
+        check.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center, Control.LayoutPresetMode.KeepSize);
+        var hint = Label("", 17, Hint);
+        var row = Row(column, label, editor, null, hint);
+        void Refresh()
         {
-            Text = label,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        SettingsTheme.ApplyField(text);
-
-        var check = new CheckBox
-        {
-            ButtonPressed = readValue(),
-            Disabled = !readEnabled(),
-            CustomMinimumSize = new Vector2(300, 40),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        };
-        check.Toggled += pressed => onToggled(pressed);
-
-        row.AddChild(text);
-        row.AddChild(check);
-        column.AddChild(row);
-
-        Label hintLabel = HintLabel(hintProvider());
-        column.AddChild(hintLabel);
-        column.AddChild(new HSeparator());
-
-        refreshers?.Add(() =>
-        {
-            if (!GodotObject.IsInstanceValid(check))
-            {
-                return;
-            }
-
-            bool enabled = readEnabled();
-            check.Disabled = !enabled;
-
-            // 显示的是**玩家偏好**（默认开启），禁用只表示"当前组合下不生效"，
-            // 不要因为不可用就显示成未勾选，否则看起来像默认关闭。
+            if (!GodotObject.IsInstanceValid(check)) return;
+            check.Disabled = !readEnabled();
+            check.MouseDefaultCursorShape = check.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
             check.SetPressedNoSignal(readValue());
-            hintLabel.Text = hintProvider();
-        });
-
-        return check;
+            row.TooltipText = editor.TooltipText = check.TooltipText = hintProvider();
+            hint.Text = check.Disabled ? row.TooltipText : "";
+            hint.Visible = check.Disabled;
+            check.Modulate = check.Disabled ? Colors.DimGray : Colors.White;
+        }
+        Refresh();
+        refreshers?.Add(Refresh);
+        check.Toggled += pressed => onToggled(pressed);
     }
 
-    public static void AddSliderRow(
-        VBoxContainer column,
-        string label,
-        float min,
-        float max,
-        float step,
-        Func<float> readValue,
-        Func<float, string> formatter,
-        Action<float> onChanged,
-        List<Action>? refreshers = null)
+    private static void AddSliderRow(
+        VBoxContainer column, string label, float min, float max, float step,
+        Func<float> readValue, Func<float, string> formatter, Action<float> onChanged, List<Action>? refreshers)
     {
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 12);
-
-        var text = new Label
+        var editor = new HBoxContainer { CustomMinimumSize = new Vector2(EditorWidth, 48) };
+        editor.AddThemeConstantOverride("separation", 18);
+        var slider = VolumeSlider();
+        slider.Name = "VoiceSlider";
+        // 原版 NSlider 按 0 到 MaxValue 计算位置，选项与存档仍使用 -12 到 +12 dB。
+        float offset = slider is HSlider ? 0 : min;
+        slider.MinValue = min - offset;
+        slider.MaxValue = max - offset;
+        slider.Step = step;
+        slider.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        slider.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        var value = Label("", 21, Text);
+        value.CustomMinimumSize = new Vector2(84, 0);
+        value.HorizontalAlignment = HorizontalAlignment.Right;
+        editor.AddChild(slider);
+        editor.AddChild(value);
+        Row(column, label, editor, null);
+        void Refresh()
         {
-            Text = label,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        SettingsTheme.ApplyField(text);
-
-        var slider = new HSlider
-        {
-            MinValue = min,
-            MaxValue = max,
-            Step = step,
-            Value = readValue(),
-            CustomMinimumSize = new Vector2(240, 28),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        };
-
-        var valueLabel = new Label
-        {
-            Text = formatter(readValue()),
-            CustomMinimumSize = new Vector2(130, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-
+            if (!GodotObject.IsInstanceValid(slider)) return;
+            float v = readValue();
+            slider.SetValueNoSignal(v - offset);
+            value.Text = formatter(v);
+            slider.TooltipText = $"{Math.Pow(10d, v / 20d):0.00}×";
+        }
+        Refresh();
+        refreshers?.Add(Refresh);
         slider.ValueChanged += v =>
         {
-            valueLabel.Text = formatter((float)v);
-            onChanged((float)v);
+            float db = (float)v + offset;
+            value.Text = formatter(db);
+            onChanged(db);
         };
-
-        row.AddChild(text);
-        row.AddChild(slider);
-        row.AddChild(valueLabel);
-        column.AddChild(row);
-        column.AddChild(new HSeparator());
-
-        refreshers?.Add(() =>
-        {
-            if (!GodotObject.IsInstanceValid(slider))
-            {
-                return;
-            }
-
-            float v = readValue();
-            slider.SetValueNoSignal(v);
-            valueLabel.Text = formatter(v);
-        });
-    }
-
-    public static Label HintLabel(string hint)
-    {
-        var label = new Label
-        {
-            Text = hint,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        SettingsTheme.ApplyHint(label);
-        return label;
     }
 
     /// <summary>把某个商人的所有设置行加进容器。</summary>
@@ -332,12 +166,7 @@ public static class SettingsRows
             () => SettingsText.HandSetOptions(kind),
             set => SettingsText.ArtOwner(SkeletonSetAssets.IsFakeHandArt(kind, set)),
             () => SettingsHost.Current.For(kind).HandSet,
-            value => Mutate(() =>
-            {
-                MerchantSkinSettings skin = SettingsHost.Current.For(kind);
-                skin.HandSet = SkeletonSets.Normalize(value);
-                skin.HandVariant = HandVariants.NormalizeFor(kind, skin.HandSet, skin.HandVariant);
-            }),
+            value => Mutate(() => SettingsHost.Current.For(kind).SwitchHandSet(kind, value)),
             SettingsText.Hint("handSet"), refreshers);
 
         AddDropdownRow(column, SettingsText.Field("handVariant"),
@@ -353,10 +182,20 @@ public static class SettingsRows
             }),
             SettingsText.Hint("handVariant"), refreshers);
 
+        MerchantSkinSettings Current() => SettingsHost.Current.For(kind);
+        AddToggleRow(column, SettingsText.Field("showAnklet"),
+            () => Current().ShowAnklet,
+            () => Current().CanToggleAnklet(kind),
+            pressed =>
+            {
+                if (Current().CanToggleAnklet(kind)) Mutate(() => Current().ShowAnklet = pressed);
+            },
+            () => SettingsText.Hint(SkeletonSetAssets.IsFakeHandArt(kind, Current().HandSet)
+                ? "ankletUnavailable" : Current().CanToggleAnklet(kind) ? "anklet" : "ankletNeedsFoot"),
+            refreshers);
+
         if (kind == MerchantKind.Real)
         {
-            MerchantSkinSettings skin = SettingsHost.Current.RealMerchant;
-            bool usable = SettingsJson.UsesOwnArt(skin, MerchantKind.Real);
             AddToggleRow(column, SettingsText.Field("showLeg"),
                 () => SettingsHost.Current.RealMerchant.ShowInventoryLeg,
                 () => SettingsJson.CanToggleInventoryLeg(SettingsHost.Current.RealMerchant, MerchantKind.Real),
@@ -399,7 +238,7 @@ public static class SettingsRows
 
         AddSliderRow(column, SettingsText.Field("volume"), -12, 12, 1,
             () => SettingsHost.Current.Voice.VolumeDb,
-            db => $"{db:+0;-0;0} dB ({(float)Math.Pow(10d, db / 20d):0.00}x)",
+            db => $"{db:+0;-0;0} dB",
             value => Mutate(() => SettingsHost.Current.Voice.VolumeDb = value),
             refreshers);
     }

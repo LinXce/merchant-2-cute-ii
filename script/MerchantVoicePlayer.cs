@@ -6,6 +6,30 @@ using Merchant2CuteII.script.Settings;
 
 namespace Merchant2CuteII.script;
 
+/// <summary>0.115 起的三语录音共用一条通向 SFX 的语音总线。保留用户调节值和原版音效的电平。</summary>
+internal static class MerchantVoiceMix
+{
+    private const string BusName = "Merchant2CuteII.Voice";
+    private const string Output = "SFX";
+
+    internal static string PlaybackBus()
+    {
+        // 只在播放时建立。Skin Changer 重新加载提供者时复用，游戏重置音频布局后再重建。
+        int index = AudioServer.GetBusIndex(BusName);
+        if (index >= 0) return AudioServer.GetBusSend(index) == Output ? BusName : Output;
+        if (AudioServer.GetBusIndex(Output) < 0) return Output;
+
+        // 新录音有效语段比旧开场白低约 6 dB。仅压低过强的瞬时峰值，不给整个 SFX 加效果。
+        var limiter = new AudioEffectHardLimiter { PreGainDb = 6f, CeilingDb = -1f, Release = .35f };
+        index = AudioServer.BusCount;
+        AudioServer.AddBus();
+        AudioServer.SetBusName(index, BusName);
+        AudioServer.SetBusSend(index, Output);
+        AudioServer.AddBusEffect(index, limiter);
+        return BusName;
+    }
+}
+
 /// <summary>一间商店最多一个自己的 SFX 播放器。场景离树或换音色时只停止本模组的声音。</summary>
 internal sealed class MerchantVoicePlayer
 {
@@ -14,6 +38,18 @@ internal sealed class MerchantVoicePlayer
     private AudioStreamPlayer? _player;
     private string? _lastGroup;
     private ulong _started;
+    private (string Language, string Tone) _voice;
+    private float _sourceVolume;
+
+    internal static void SyncActiveSettings()
+    {
+        if (_active == null || !_active.TryGetTarget(out var current)
+            || !GodotObject.IsInstanceValid(current._player) || !current._player!.Playing) return;
+
+        var voice = SettingsHost.Current.Voice;
+        if (current._voice != (voice.Language, voice.Tone)) current.Stop();
+        else current._player.VolumeLinear = Mathf.Max(0f, current._sourceVolume * voice.LinearGain);
+    }
 
     internal static void StopActive()
     {
@@ -61,18 +97,21 @@ internal sealed class MerchantVoicePlayer
 
         if (!GodotObject.IsInstanceValid(_player))
         {
-            _player = new AudioStreamPlayer { Name = "Merchant2CuteIIVoice", Bus = "SFX" };
+            _player = new AudioStreamPlayer { Name = "Merchant2CuteIIVoice" };
             parent.AddChild(_player);
             _player.TreeExiting += Stop;
         }
         if (!_player!.IsInsideTree() || _player.IsQueuedForDeletion()) return false;
         StopActive();
+        _player.Bus = MerchantVoiceMix.PlaybackBus();
         _player.Stream = stream;
         _player.VolumeLinear = Mathf.Max(0f, volume * voice.LinearGain);
         _player.Play();
         if (!_player.Playing) return false;
 
         LastTake[group] = take;
+        _voice = (voice.Language, voice.Tone);
+        _sourceVolume = volume;
         _lastGroup = group;
         _started = Time.GetTicksMsec();
         _active = new(this);

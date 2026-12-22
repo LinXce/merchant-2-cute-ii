@@ -59,8 +59,8 @@ public static class Merchant2CuteIIMod
             else
                 TaskHelper.RunSafely(script.ResourcePreloader.PreloadAudioPathsAsync(script.ModConfig.Paths.MerchantVoicePaths));
 
-            // 3) 设置一改，场景里已有的商人立刻跟上
-            SettingsHost.Changed += () => MerchantRuntime.RefreshAll();
+            // 3) 仅外观变更需要重新套用手部动画。
+            MerchantRuntime.WatchAppearance();
 
 #if MERCHANT_BASELIB
             // 可选：把同一份设置挂到 BaseLib 的「模组设置」界面里（enum → 下拉，volume → 滑条）

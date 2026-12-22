@@ -13,7 +13,8 @@ namespace Merchant2CuteII.script.Patches;
 [HarmonyPatch]
 public static class ManagedMerchantInstantiationPatch
 {
-    public static bool Prepare() => VersionProfile.SkinChangerCooperation;
+    // 0.111.1 单独运行时沿用原补丁集合，只有被管理器接管才需要补挂库存。
+    public static bool Prepare() => VersionProfile.SkinChangerBlitz || SkinChangerCompatibility.IsManaged;
     public static MethodBase TargetMethod() => typeof(PackedScene).GetMethods(BindingFlags.Instance | BindingFlags.Public)
         .Single(method => method.Name == nameof(PackedScene.Instantiate) && !method.IsGenericMethod
             && method.GetParameters().Length == 1

@@ -10,7 +10,7 @@ namespace Merchant2CuteII.script.Settings;
 
 /// <summary>
 /// 在**游戏设置界面**（设置 → 游戏设置 分页）里，紧跟在原版「Modding」那一行之后
-/// 插入一行「商人外观」，右侧是「打开设置」按钮，点开 <see cref="SettingsPanel"/>。
+/// 插入一行「商人外观」，右侧是「打开设置」按钮，点开 <see cref="MerchantSettingsSubmenu"/>。
 ///
 /// 做法：整行**复制**原版那一行（含分隔线、按钮的样式/贴图/字体），
 /// 只改文案并重新接线，因此外观与原生设置行完全一致。
@@ -21,8 +21,8 @@ public static class MerchantSettingsEntry
     public const string DividerName = "Merchant2CuteIIDivider";
     public const string PageName = "Merchant2CuteIISettingsPage";
 
-    private const string RowLabel = "「商人外观」";
-    private const string ButtonLabel = "打开设置";
+    private static string RowLabel => SettingsText.T("Merchant appearance", "「商人外观」");
+    private static string ButtonLabel => SettingsText.T("Open settings", "打开设置");
 
     /// <summary>在设置界面里注入入口行（重复调用安全）。</summary>
     public static void Inject(Node screen)
@@ -74,6 +74,7 @@ public static class MerchantSettingsEntry
             parent.MoveChild(rowCopy, index + 1);
 
             // 3) 改文案
+            SettingsLocale.Sync();
             SetRowText(rowCopy, RowLabel);
 
             // 4) 重新接线：按钮点开我们的设置面板
@@ -96,20 +97,26 @@ public static class MerchantSettingsEntry
     }
 
     /// <summary>
-    /// 打开设置页：把子菜单页推进设置界面的子菜单栈（与快速SL、原版 Modding 页一致），
-    /// 不是弹窗。拿不到栈时退回弹窗面板。
+    /// 游戏设置和 Mod 详情共用原版菜单栈。由游戏收起上一页，只透出菜单背景。
+    /// 拿不到栈时退回透明弹窗。
     /// </summary>
-    private static void OpenSettingsPage(Node screen)
+    internal static void OpenSettingsPage(Node screen)
     {
         try
         {
-            FieldInfo? stackField = typeof(NSubmenu).GetField("_stack",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            var stack = stackField?.GetValue(screen) as NSubmenuStack;
-
-            if (stack == null)
+            Node? owner = screen;
+            while (owner != null && owner is not NSubmenu) owner = owner.GetParent();
+            var stack = owner?.GetParent() as NSubmenuStack;
+            if (stack == null && owner != null)
             {
-                GD.PrintErr("[Merchant2CuteII] submenu stack not found, falling back to popup panel");
+                // 部分版本的子菜单不直接挂在栈下，由 SetStack 保存引用。
+                stack = typeof(NSubmenu).GetField("_stack",
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(owner) as NSubmenuStack;
+            }
+
+            if (stack == null || !ResourceLoader.Exists(MerchantSettingsSubmenu.BackButtonScene))
+            {
+                GD.Print("[Merchant2CuteII] submenu unavailable, opening settings window");
                 SettingsPanel.Open(screen);
                 return;
             }
@@ -131,6 +138,7 @@ public static class MerchantSettingsEntry
                 return; // 已经在栈顶，别重复压入
             }
 
+            page.RefreshLanguage();
             stack.Push(page);
         }
         catch (Exception ex)

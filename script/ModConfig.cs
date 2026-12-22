@@ -52,7 +52,7 @@ public static class ModConfig
         }
 
         /// <summary>真商人是否选了「脚」系变体。</summary>
-        public static bool UseFoot => HandVariant == HandVariants.Foot;
+        public static bool UseFoot => HandVariants.Classic(HandVariant) == HandVariants.Foot;
 
         /// <summary>脚 / 白 / 黑 都算「脚系」（旧版用来决定购物界面的腿要不要显示）。</summary>
         public static bool UseFootLike => SettingsStore.IsFootLike(HandVariant);

@@ -13,8 +13,8 @@ namespace Merchant2CuteII.script.Settings;
 /// <code>
 /// {
 ///   "schema": 2,
-///   "realMerchant": { "bodySet": "own", "handSet": "other", "handVariant": "foot", "showInventoryLeg": true },
-///   "fakeMerchant": { "bodySet": "own", "handSet": "own",  "handVariant": "hand", "showInventoryLeg": true },
+///   "realMerchant": { "bodySet": "own", "handSet": "other", "handVariant": "foot", "showInventoryLeg": true, "showAnklet": false },
+///   "fakeMerchant": { "bodySet": "own", "handSet": "own",  "handVariant": "hand", "showInventoryLeg": true, "showAnklet": false },
 ///   "voice": { "language": "jp", "tone": "high", "volumeDb": -3 },
 ///   "HandVariant": "...", "MerchantVoiceVariant": "...", "ExtraDb": 0   // 旧版字段镜像
 /// }
@@ -47,30 +47,37 @@ public static class SettingsJson
             return false;
         }
 
-        JsonObject? root;
         try
         {
-            root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+            var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
             {
                 AllowTrailingCommas = true,
                 CommentHandling = JsonCommentHandling.Skip,
             }) as JsonObject;
+            if (root == null) return false;
+            // Duplicate property names are reported lazily when JsonObject is first read.
+            return TryReadSettings(root, settings, out wasLegacy);
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
         {
+            settings = new ModSettings();
+            wasLegacy = false;
             return false;
         }
+    }
 
-        if (root == null)
-        {
-            return false;
-        }
+    private static bool TryReadSettings(JsonObject root, ModSettings settings, out bool wasLegacy)
+    {
+        wasLegacy = false;
 
         int schema = ReadInt(root, "schema") ?? 1;
         JsonObject? real = Find(root, "realMerchant") as JsonObject;
         JsonObject? fake = Find(root, "fakeMerchant") as JsonObject;
         JsonObject? voice = Find(root, "voice") as JsonObject;
         bool hasNewShape = real != null || fake != null || voice != null;
+        if (!hasNewShape && ReadString(root, LegacyKeyHandVariant) == null &&
+            ReadString(root, LegacyKeyVoiceVariant) == null && !ReadFloat(root, LegacyKeyExtraDb).HasValue)
+            return false;
 
         if (hasNewShape)
         {
@@ -102,9 +109,9 @@ public static class SettingsJson
             ["fakeMerchant"] = WriteSkin(settings.FakeMerchant),
             ["voice"] = WriteVoice(settings.Voice),
 
-            // ↓ 旧版字段镜像（PascalCase）：HandVariant 只写真商人的变体，
+            // 旧版字段镜像只写真商人的经典款名称，旧版无法识别 _new，
             //   旧版读取时会把它同时作用于两个商人（旧行为）。
-            [LegacyKeyHandVariant] = settings.RealMerchant.HandVariant,
+            [LegacyKeyHandVariant] = HandVariants.Classic(settings.RealMerchant.HandVariant),
             [LegacyKeyVoiceVariant] = settings.Voice.Language,
             [LegacyKeyExtraDb] = Math.Round(settings.Voice.VolumeDb, 2),
         };
@@ -161,60 +168,23 @@ public static class SettingsJson
 
     public static bool IsFootLike(string handVariant)
     {
-        string v = HandVariants.Normalize(handVariant);
-        return v is HandVariants.Foot or HandVariants.White or HandVariants.Black;
+        return HandVariants.Normalize(handVariant) != HandVariants.Hand;
     }
 
-    /// <summary>
-    /// 商店界面那条额外贴图（腿）是否显示。
-    ///
-    /// 规则：它只在「手部变体 = hand（默认）」时跟着一起出现；
-    /// foot / white / black 一律不出现；同时玩家的开关可以整体关掉。
-    /// 注意 <c>ShowInventoryLeg</c> 是**玩家偏好**，切换变体时不会被改写，
-    /// 所以从 foot 切回 hand 时它能按玩家的开关恢复显示。
-    /// </summary>
-    /// <summary>
-    /// 腿贴图这一项**是否可用**：必须整套用本套美术，且手部变体必须是「手」
-    /// （裸足 / 白丝 / 黑丝 时它固定不出现，开关也就没有意义）。
-    /// </summary>
+    /// <summary>仅普通真商人的自有立绘、自有手部且选中手时，才可调整购买界面装饰。</summary>
     public static bool CanToggleInventoryLeg(MerchantSkinSettings skin, MerchantKind kind)
     {
         return UsesOwnArt(skin, kind) && !IsFootLike(skin.HandVariant);
     }
 
-    public static bool ShouldShowInventoryLeg(MerchantSkinSettings skin, MerchantKind kind)
-    {
-        // 开关关掉 → 不显示
-        if (!skin.ShowInventoryLeg)
-        {
-            return false;
-        }
-
-        // foot / white / black → 不显示
-        if (IsFootLike(skin.HandVariant))
-        {
-            return false;
-        }
-
-        // leg.png 属于「本套（商店商人）美术」的一部分：一旦借用了另一套美术，
-        // 它和看到的模型对不上，直接不显示（设置界面里也会同步禁用这个开关）。
-        if (SkeletonSetAssets.IsFakeBodyArt(kind, skin.BodySet))
-        {
-            return false;
-        }
-
-        if (SkeletonSetAssets.IsFakeHandArt(kind, skin.HandSet))
-        {
-            return false;
-        }
-
-        return true;
-    }
+    /// <summary>切到脚部款式时隐藏装饰，保留玩家原先的开关偏好。</summary>
+    public static bool ShouldShowInventoryLeg(MerchantSkinSettings skin, MerchantKind kind) =>
+        skin.ShowInventoryLeg && CanToggleInventoryLeg(skin, kind);
 
     /// <summary>当前商人是否整套都用自己那套美术（决定腿开关是否可用）。</summary>
     public static bool UsesOwnArt(MerchantSkinSettings skin, MerchantKind kind)
     {
-        return !SkeletonSetAssets.IsFakeBodyArt(kind, skin.BodySet)
+        return kind == MerchantKind.Real && !SkeletonSetAssets.IsFakeBodyArt(kind, skin.BodySet)
             && !SkeletonSetAssets.IsFakeHandArt(kind, skin.HandSet);
     }
 
@@ -236,6 +206,8 @@ public static class SettingsJson
         skin.HandVariant = HandVariants.NormalizeFor(kind, skin.HandSet,
             ReadString(node, "handVariant") ?? HandVariants.Hand);
         skin.ShowInventoryLeg = ReadBool(node, "showInventoryLeg") ?? true;
+        skin.ShowAnklet = ReadBool(node, "showAnklet") ?? false;
+        skin.InactiveHandVariant = ReadString(node, "inactiveHandVariant");
         return skin;
     }
 
@@ -261,7 +233,9 @@ public static class SettingsJson
             ["bodySet"] = skin.BodySet,
             ["handSet"] = skin.HandSet,
             ["handVariant"] = skin.HandVariant,
+            ["inactiveHandVariant"] = skin.InactiveHandVariant,
             ["showInventoryLeg"] = skin.ShowInventoryLeg,
+            ["showAnklet"] = skin.ShowAnklet,
         };
     }
 

@@ -6,7 +6,7 @@ namespace Merchant2CuteII.script.Settings;
 /// 设置界面用的枚举（BaseLib 的 SimpleModConfig 与 RitsuLib 的 AddEnumChoice 都靠 enum 生成下拉框）。
 ///
 /// 说明：手部变体的**可用集合随「手部来源」变化**（真商人手部骨架有 white/black，
-/// 假商人那副没有），而库的下拉框只能从一个固定的 enum 生成，所以这里统一列 4 项，
+/// 假商人那副没有），而库的下拉框只能从一个固定的 enum 生成，所以这里统一列 9 项，
 /// 由模型层的 <see cref="HandVariants.NormalizeFor"/> 按当前手部来源夹取（白/黑 → 脚）。
 /// 我们自带的面板则会按当前手部来源动态只列出真正可用的项。
 /// </summary>
@@ -16,6 +16,11 @@ public enum HandVariantOption
     Foot = 1,
     White = 2,
     Black = 3,
+    FootNew = 4,
+    WhiteNew = 5,
+    BlackNew = 6,
+    WhiteStirrup = 7,
+    BlackStirrup = 8,
 }
 
 public enum SkeletonSetOption
@@ -48,6 +53,11 @@ public static class SettingsOptions
         HandVariantOption.Foot => HandVariants.Foot,
         HandVariantOption.White => HandVariants.White,
         HandVariantOption.Black => HandVariants.Black,
+        HandVariantOption.FootNew => HandVariants.FootNew,
+        HandVariantOption.WhiteNew => HandVariants.WhiteNew,
+        HandVariantOption.BlackNew => HandVariants.BlackNew,
+        HandVariantOption.WhiteStirrup => HandVariants.WhiteStirrup,
+        HandVariantOption.BlackStirrup => HandVariants.BlackStirrup,
         _ => HandVariants.Hand,
     };
 
@@ -56,6 +66,11 @@ public static class SettingsOptions
         HandVariants.Foot => HandVariantOption.Foot,
         HandVariants.White => HandVariantOption.White,
         HandVariants.Black => HandVariantOption.Black,
+        HandVariants.FootNew => HandVariantOption.FootNew,
+        HandVariants.WhiteNew => HandVariantOption.WhiteNew,
+        HandVariants.BlackNew => HandVariantOption.BlackNew,
+        HandVariants.WhiteStirrup => HandVariantOption.WhiteStirrup,
+        HandVariants.BlackStirrup => HandVariantOption.BlackStirrup,
         _ => HandVariantOption.Hand,
     };
 
@@ -96,6 +111,11 @@ public static class SettingsOptionLabels
         HandVariantOption.Foot => "Foot / 脚",
         HandVariantOption.White => "White / 白（需真商人手部美术）",
         HandVariantOption.Black => "Black / 黑（需真商人手部美术）",
+        HandVariantOption.FootNew => "Barefoot (New) / 裸足（新版）",
+        HandVariantOption.WhiteNew => "White (New) / 白丝（新版）",
+        HandVariantOption.BlackNew => "Black (New) / 黑丝（新版）",
+        HandVariantOption.WhiteStirrup => "White stirrups / 白丝（踩脚）",
+        HandVariantOption.BlackStirrup => "Black stirrups / 黑丝（踩脚）",
         _ => "Hand / 手",
     };
 

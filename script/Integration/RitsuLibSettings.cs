@@ -12,7 +12,7 @@ namespace Merchant2CuteII.script.Integration;
 /// 每个控件用 <see cref="ModSettingsBindings.Callback{TValue}"/> 绑到我们的模型
 /// （读 = 直接取 SettingsHost.Current，写 = Mutate 归一化 + 存盘 + 广播）。
 ///
-/// 身体 / 手部各自一个来源开关（支持跨模型混搭）；手部变体列全 4 项，
+/// 身体 / 手部各自一个来源开关（支持跨模型混搭）；手部变体列全 9 项，
 /// 由模型层按当前手部美术夹取（另一套手部没有白/黑）。
 /// </summary>
 public static class RitsuLibSettings
@@ -119,12 +119,7 @@ public static class RitsuLibSettings
         section.AddEnumChoice($"{prefix}HandSet", Text("手部美术 / Hand art"),
             Binding($"{prefix}HandSet",
                 () => SettingsOptions.ToSetOption(SettingsHost.Current.For(kind).HandSet),
-                value =>
-                {
-                    MerchantSkinSettings skin = SettingsHost.Current.For(kind);
-                    skin.HandSet = SettingsOptions.ToValue(value);
-                    skin.HandVariant = HandVariants.NormalizeFor(kind, skin.HandSet, skin.HandVariant);
-                }),
+                value => SettingsHost.Current.For(kind).SwitchHandSet(kind, SettingsOptions.ToValue(value))),
             option => Text(SettingsOptionLabels.Set(kind, "hand", option)));
 
         section.AddEnumChoice($"{prefix}HandVariant", Text("手部变体 / Hand variant"),
@@ -136,6 +131,14 @@ public static class RitsuLibSettings
                     skin.HandVariant = HandVariants.NormalizeFor(kind, skin.HandSet, SettingsOptions.ToValue(value));
                 }),
             option => Text(SettingsOptionLabels.Hand(option)));
+
+        MerchantSkinSettings Current() => SettingsHost.Current.For(kind);
+        section.AddToggle($"{prefix}ShowAnklet", Text("显示脚链 / Show anklet"),
+            Binding($"{prefix}ShowAnklet", () => Current().ShowAnklet, value =>
+            {
+                if (Current().CanToggleAnklet(kind)) Current().ShowAnklet = value;
+            }),
+            description: null, visibleWhen: () => Current().CanToggleAnklet(kind));
     }
 
     private static ModSettingsText Text(string value) => ModSettingsText.Literal(value);

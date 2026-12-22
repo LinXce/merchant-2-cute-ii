@@ -69,22 +69,9 @@ public static class SettingsStore
             {
                 string? path = ConfigPaths.ResolveWritePath();
                 if (path == null) break;
-                string temporary = path + ".tmp";
                 try
                 {
-                    using (Godot.FileAccess? file = Godot.FileAccess.Open(temporary, Godot.FileAccess.ModeFlags.Write))
-                    {
-                        if (file == null) throw new System.IO.IOException(Godot.FileAccess.GetOpenError().ToString());
-                        file.StoreString(json);
-                        file.Flush();
-                        if (file.GetError() != Error.Ok) throw new System.IO.IOException(file.GetError().ToString());
-                    }
-                    if (ReadAllText(temporary) != json) throw new System.IO.IOException("Config verification failed");
-
-                    // 同目录替换：写入/验证失败时保留上一份完整配置。
-                    Error renamed = DirAccess.RenameAbsolute(ProjectSettings.GlobalizePath(temporary),
-                        ProjectSettings.GlobalizePath(path));
-                    if (renamed != Error.Ok) throw new System.IO.IOException(renamed.ToString());
+                    WriteVerified(path, json);
                     LastSaveSucceeded = true;
                     LastError = null;
                     GD.Print("[Merchant2CuteII] config: saved and verified " + path);
@@ -94,7 +81,6 @@ public static class SettingsStore
                 {
                     LastError = ex.Message;
                     GD.PrintErr($"[Merchant2CuteII] config write failed at {path}: {ex.Message}; trying fallback");
-                    DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(temporary));
                     ConfigPaths.RejectWritePath(path);
                 }
             }
@@ -106,6 +92,31 @@ public static class SettingsStore
             GD.PrintErr($"[Merchant2CuteII] Failed to save settings: {ex.Message}");
         }
         return false;
+    }
+
+    // Write the two preference files the same way. Never truncate the last good
+    // file if a storage error or a read-only destination prevents replacement.
+    internal static void WriteVerified(string path, string json)
+    {
+        string temporary = path + ".tmp";
+        string absolute = ProjectSettings.GlobalizePath(temporary);
+        try
+        {
+            using (var output = Godot.FileAccess.Open(temporary, Godot.FileAccess.ModeFlags.Write))
+            {
+                if (output == null) throw new System.IO.IOException(Godot.FileAccess.GetOpenError().ToString());
+                output.StoreString(json);
+                output.Flush();
+                if (output.GetError() != Error.Ok) throw new System.IO.IOException(output.GetError().ToString());
+            }
+            if (ReadAllText(temporary) != json) throw new System.IO.IOException("Config verification failed");
+            Error renamed = DirAccess.RenameAbsolute(absolute, ProjectSettings.GlobalizePath(path));
+            if (renamed != Error.Ok) throw new System.IO.IOException(renamed.ToString());
+        }
+        finally
+        {
+            if (Godot.FileAccess.FileExists(temporary)) DirAccess.RemoveAbsolute(absolute);
+        }
     }
 
     /// <summary>
@@ -122,11 +133,9 @@ public static class SettingsStore
                 return false;
             }
 
-            // 先关闭读句柄，Windows 下否则可能锁住随后需要替换的目标文件。
-            if (ReadAllText(path) is string existing && SettingsJson.TryParse(existing, out _, out _))
-            {
-                return true;
-            }
+            // Leave an unreadable or malformed user file intact during startup.
+            if (Godot.FileAccess.FileExists(path))
+                return ReadAllText(path) is string existing && SettingsJson.TryParse(existing, out _, out _);
 
             bool written = Save(new ModSettings());
             if (written)

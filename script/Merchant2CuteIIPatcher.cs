@@ -358,14 +358,9 @@ public static class MerchantInventoryLegPatch
             return;
         }
 
-        if (__instance is NFakeMerchantInventory)
+        if (__instance is NFakeMerchantInventory || BlitzMerchantCompatibility.IsInBlitzShop(__instance))
         {
-            return;
-        }
-
-        if (BlitzMerchantCompatibility.IsInBlitzShop(__instance))
-        {
-            __instance.GetNodeOrNull<TextureRect>("MerchantInventoryLeg")?.Hide();
+            MerchantInventoryLegMotion.Hide(__instance);
             return;
         }
 
@@ -378,8 +373,9 @@ public static class MerchantInventoryLegPatch
             return;
         }
 
-        if (inventoryRoot.GetNodeOrNull<TextureRect>("MerchantInventoryLeg") != null)
+        if (inventoryRoot.GetNodeOrNull<TextureRect>("MerchantInventoryLeg") is { } existing)
         {
+            existing.Visible = MerchantRuntime.ShouldShowInventoryLegFor(MerchantKind.Real, inventoryRoot);
             return;
         }
 
@@ -391,8 +387,8 @@ public static class MerchantInventoryLegPatch
         }
 
         Vector2 legPosition = new Vector2(
-        slotsContainer.Position.X + ModConfig.Merchant.LegPosition.X,
-        slotsContainer.Position.Y + ModConfig.Merchant.LegPosition.Y
+            slotsContainer.Position.X + ModConfig.Merchant.LegPosition.X,
+            MerchantInventoryLegMotion.ClosedY + ModConfig.Merchant.LegPosition.Y
         );
 
         TextureRect decoration = new TextureRect
@@ -431,28 +427,42 @@ public static class MerchantInventoryLegClosePatch
     public static void Postfix(NMerchantInventory __instance)
     {
         if (VersionProfile.ContextualMerchantVoice) MerchantShopVoice.Close(__instance);
-        MerchantInventoryLegMotion.TweenLegY(__instance, 0.5f, Tween.TransitionType.Cubic, Tween.EaseType.Out, -1000f);
+        MerchantInventoryLegMotion.TweenLegY(__instance, 0.5f, Tween.TransitionType.Cubic, Tween.EaseType.Out, MerchantInventoryLegMotion.ClosedY);
     }
 }
 
 internal static class MerchantInventoryLegMotion
 {
+    internal const float ClosedY = -1000f;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextureRect, Tween> Tweens = new();
+
+    private static void Cancel(TextureRect leg)
+    {
+        if (!Tweens.TryGetValue(leg, out var tween)) return;
+        Tweens.Remove(leg);
+        if (GodotObject.IsInstanceValid(tween) && tween.IsValid()) tween.Kill();
+    }
+
+    internal static void Hide(NMerchantInventory inventory)
+    {
+        if (inventory.GetNodeOrNull<TextureRect>("MerchantInventoryLeg") is not { } leg) return;
+        Cancel(leg);
+        leg.Hide();
+    }
+
     public static void TweenLegY(NMerchantInventory inventory, double duration, Tween.TransitionType transition, Tween.EaseType ease, float slotsTargetY)
     {
-        if (inventory == null)
-        {
-            return;
-        }
+        if (inventory == null || !GodotObject.IsInstanceValid(inventory) || inventory.IsQueuedForDeletion()) return;
 
-        if (BlitzMerchantCompatibility.IsInBlitzShop(inventory))
+        if (inventory is NFakeMerchantInventory || BlitzMerchantCompatibility.IsInBlitzShop(inventory))
         {
-            inventory.GetNodeOrNull<TextureRect>("MerchantInventoryLeg")?.Hide();
+            Hide(inventory);
             return;
         }
 
         Control? slotsContainer = inventory.GetNodeOrNull<Control>("%SlotsContainer");
         TextureRect? leg = inventory.GetNodeOrNull<TextureRect>("MerchantInventoryLeg");
-        if (slotsContainer == null || leg == null)
+        if (slotsContainer == null || leg == null || leg.IsQueuedForDeletion() || !leg.IsInsideTree())
         {
             return;
         }
@@ -462,7 +472,11 @@ internal static class MerchantInventoryLegMotion
         slotsTargetY + ModConfig.Merchant.LegPosition.Y
         );
 
-        Tween tween = inventory.CreateTween();
+        // Match the game inventory, which cancels its previous tween on every
+        // open/close. The leg can leave the tree independently during a skin swap.
+        Cancel(leg);
+        Tween tween = leg.CreateTween();
+        Tweens.Add(leg, tween);
         tween.TweenProperty(leg, "position", targetPosition, duration)
         .SetEase(ease)
         .SetTrans(transition)

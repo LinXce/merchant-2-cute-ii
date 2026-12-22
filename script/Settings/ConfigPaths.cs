@@ -19,7 +19,7 @@ namespace Merchant2CuteII.script.Settings;
 /// <item><description>可执行文件目录下的 <c>mods/Merchant2CuteII/</c>（配置跟 mod 放一起）</description></item>
 /// </list>
 ///
-/// 读：第一个"存在且非空"的；写：优先写回读到的那条，否则写第一个可写目录。
+/// 读取最新有效配置。同一时间戳按候选顺序选择。优先写回原路径，失败时改用备用目录。
 /// 全过程都会打日志，方便手机用户把日志贴出来定位。
 /// </summary>
 public static class ConfigPaths
@@ -85,7 +85,7 @@ public static class ConfigPaths
         return list;
     }
 
-    /// <summary>读取用路径：第一个存在且非空的文件；都不存在返回 null。</summary>
+    /// <summary>读取最新有效配置。没有候选文件可用时再尝试有限扫描。</summary>
     public static string? ResolveReadPath()
     {
         if (_resolvedRead != null)
@@ -96,7 +96,7 @@ public static class ConfigPaths
         List<string> candidates = Candidates();
         // 备用目录可能是上次实际保存的位置；按有效文件的新旧排序，避免一直读旧主文件。
         string? chosen = candidates.Where(ExistsAndNotEmpty)
-            .OrderByDescending(Godot.FileAccess.GetModifiedTime).FirstOrDefault();
+            .OrderByDescending(ModifiedTicks).FirstOrDefault();
         if (chosen != null)
         {
             _resolvedRead = chosen;
@@ -280,6 +280,19 @@ public static class ConfigPaths
         return $"{state}, {SafeGlobalize(path)}";
     }
 
+    // Godot's GetModifiedTime returns whole seconds. A primary and a fallback
+    // written during one second must not restore the earlier one on restart.
+    private static long ModifiedTicks(string path)
+    {
+        try
+        {
+            string fullPath = SafeGlobalize(path);
+            if (System.IO.File.Exists(fullPath)) return System.IO.File.GetLastWriteTimeUtc(fullPath).Ticks;
+        }
+        catch (Exception) { /* A virtual filesystem may only support Godot's API. */ }
+        return DateTime.UnixEpoch.Ticks + (long)Godot.FileAccess.GetModifiedTime(path) * TimeSpan.TicksPerSecond;
+    }
+
     private static bool ExistsAndNotEmpty(string path)
     {
         try
@@ -304,9 +317,7 @@ public static class ConfigPaths
     }
 
     /// <summary>
-    /// 确保目标可写。注意：**绝不能**用 <c>ModeFlags.Write</c> 探测已存在的文件——
-    /// 那会把用户已有配置截断。文件已存在时用 <c>ReadWrite</c>（不截断）验证；
-    /// 文件不存在时才尝试创建。
+    /// 用同目录临时文件测试写权限。现有配置只在新内容校验通过后替换。
     /// </summary>
     private static bool TryEnsureWritable(string path)
     {
@@ -355,15 +366,6 @@ public static class ConfigPaths
         }
 
         string[] parts = dataDir.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        for (int i = 0; i + 1 < parts.Length; i++)
-        {
-            if (string.Equals(parts[i], "data", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parts[i], "0", StringComparison.Ordinal))
-            {
-                continue;
-            }
-        }
-
         // 优先匹配 "..." 中形如 a.b.c 的段（包名一定含点）
         foreach (string part in parts)
         {

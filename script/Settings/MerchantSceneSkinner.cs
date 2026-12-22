@@ -54,7 +54,11 @@ public static class MerchantSceneSkinner
         SceneKind? sceneKind = DetectKind(root);
         if (sceneKind == null)
         {
-            return 0;
+            // 切换场景时外层容器可能同时持有两间商店。每间都要独立判断来源和选肤归属。
+            int total = 0;
+            foreach (Node child in root.GetChildren())
+                total += ApplyBeforeEnteringTree(child);
+            return total;
         }
 
         // 极速商人沿用真商人的手部设置；其身体有独立的 Spine 动画与代币槽。
@@ -80,7 +84,7 @@ public static class MerchantSceneSkinner
         }
 
         string bodyTarget = SkeletonSetAssets.BodyTresPath(kind, skin.BodySet);
-        changed += ApplyToBodyNodes(root, kind, bodyTarget);
+        changed += ApplyToBodyNodes(root, bodyTarget);
 
         if (changed > 0)
         {
@@ -104,7 +108,8 @@ public static class MerchantSceneSkinner
         }
 
         if (root is NFakeMerchantInventory) return SceneKind.Fake;
-        if (SkinChangerCompatibility.IsManaged && root is NMerchantInventory) return SceneKind.Real;
+        if (root is NMerchantInventory inventory && SkinChangerCompatibility.IsManaged)
+            return BlitzMerchantCompatibility.IsInBlitzShop(inventory) ? SceneKind.Blitz : SceneKind.Real;
 
         if (root is NMerchantRoom)
         {
@@ -114,16 +119,6 @@ public static class MerchantSceneSkinner
         if (root is NFakeMerchant)
         {
             return SceneKind.Fake;
-        }
-
-        // 场景根可能是外层容器：向下找商人节点
-        foreach (Node child in root.GetChildren())
-        {
-            SceneKind? kind = DetectKind(child);
-            if (kind != null)
-            {
-                return kind;
-            }
         }
 
         return null;
@@ -190,7 +185,7 @@ public static class MerchantSceneSkinner
         return changed;
     }
 
-    private static int ApplyToBodyNodes(Node root, MerchantKind kind, string target)
+    private static int ApplyToBodyNodes(Node root, string target)
     {
         int changed = 0;
         foreach (Node node in Walk(root))
@@ -242,22 +237,24 @@ public static class MerchantSceneSkinner
 
             using Variant current = spineNode.Get("skeleton_data_res");
             GodotObject? currentObj = current.AsGodotObject();
-            if (currentObj != null && currentObj.GetInstanceId() == target.GetInstanceId())
+            bool changed = currentObj == null || currentObj.GetInstanceId() != target.GetInstanceId();
+            if (changed)
             {
-                return false;
+                // 场景尚未进树，此时设置是最安全的时机
+                spineNode.Set("skeleton_data_res", target);
+
+                using Variant after = spineNode.Get("skeleton_data_res");
+                if (after.AsGodotObject()?.GetInstanceId() != target.GetInstanceId())
+                {
+                    GD.PrintErr($"[Merchant2CuteII] failed to set skeleton_data_res on {part} node '{spineNode.Name}'");
+                    return false;
+                }
             }
 
-            // 场景尚未进树，此时设置是最安全的时机
-            spineNode.Set("skeleton_data_res", target);
-
-            using Variant after = spineNode.Get("skeleton_data_res");
-            if (after.AsGodotObject() == null || after.AsGodotObject()!.GetInstanceId() != target.GetInstanceId())
-            {
-                GD.PrintErr($"[Merchant2CuteII] failed to set skeleton_data_res on {part} node '{spineNode.Name}'");
-                return false;
-            }
-
-            return true;
+            // 独立安装常在实例化时就挂好了目标骨架。装饰也要覆盖这一条路径。
+            if (part != "hand" && spineNode is Node2D visual)
+                MerchantChristmasHat.Watch(visual, kind);
+            return changed;
         }
         catch (Exception ex)
         {

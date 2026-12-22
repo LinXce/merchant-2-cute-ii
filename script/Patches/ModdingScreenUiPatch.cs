@@ -30,7 +30,7 @@ public static class ModdingScreenUiPatch
             button.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight);
             button.Position = new Vector2(-320, -64);
             button.Size = new Vector2(300, 48);
-            button.Pressed += () => SettingsPanel.Open(__instance);
+            button.Pressed += () => MerchantSettingsEntry.OpenSettingsPage(__instance);
         }
         button.Show();
     }

@@ -31,11 +31,14 @@ public static class SkinChangerCompatibility
         }
     }
 
-    public static bool IsManaged
+    // 无法查询归属时禁止全局替换。下一次查询仍会重试，以便管理器在重载后恢复。
+    public static bool IsManaged => ManagedState() != false;
+
+    private static bool? ManagedState()
     {
-        get
+        if (!VersionProfile.SkinChangerCooperation) return false;
+        try
         {
-            if (!VersionProfile.SkinChangerCooperation) return false;
             Discover();
             if (_loader?.GetMethod("IsManagedProviderAssembly", Static, new[] { typeof(Assembly) }) is { } query)
                 return query.Invoke(null, new object[] { typeof(SkinChangerCompatibility).Assembly }) is true;
@@ -43,6 +46,7 @@ public static class SkinChangerCompatibility
             return _loader?.GetField("ProviderIdsByAssembly", Static)?.GetValue(null) is IDictionary providers
                 && providers.Contains(typeof(SkinChangerCompatibility).Assembly);
         }
+        catch (Exception ex) { Report(ex); return null; }
     }
 
     private static string Group(Node? node, MerchantKind kind) =>
@@ -52,7 +56,8 @@ public static class SkinChangerCompatibility
 
     public static bool MayApply(Node? node, MerchantKind kind)
     {
-        if (!IsManaged) return true;
+        bool? managed = ManagedState();
+        if (managed != true) return managed == false;
         try
         {
             string group = Group(node, kind);
@@ -82,7 +87,7 @@ public static class SkinChangerCompatibility
         const string standard = "merchant", blitz = "blitz_merchant";
         try
         {
-            if (!IsManaged || _service == null
+            if (!VersionProfile.SkinChangerBlitz || !IsManaged || _service == null
                 || _service.GetField("_initialized", Static)?.GetValue(null) is not false
                 || _service.GetField("_configLoaded", Static)?.GetValue(null) is not true)
                 return;
@@ -148,7 +153,8 @@ public static class SkinChangerCompatibility
     public static bool TryRefresh(out int count)
     {
         count = 0;
-        if (!IsManaged) return false;
+        bool? managed = ManagedState();
+        if (managed != true) return managed == null;
         try
         {
             count = (int?)_settingsApi?.GetMethod("Refresh", Static, new[] { typeof(Type) })

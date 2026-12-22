@@ -1,7 +1,7 @@
 <Project Sdk="Godot.NET.Sdk/4.5.1">
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
-        <Version>2.1.2</Version>
+        <Version>2.3.1</Version>
         <ImplicitUsings>true</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -36,6 +36,12 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Keep the seasonal accessory available even when Skin Changer mounts only selected PCK entries. -->
+        <EmbeddedResource Include="animations/customs/merchant2cute_ii/christmas/santa-hat.png"
+                          LogicalName="Merchant2CuteII.SantaHat.png" />
+        <!-- The settings page is available even when no merchant PCK is mounted. -->
+        <EmbeddedResource Include="animations/customs/merchant2cute_ii/preview/*.webp"
+                          LogicalName="Merchant2CuteII.Preview.%(Filename)%(Extension)" />
         <Reference Include="0Harmony">
             <HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath>
             <Private>false</Private>

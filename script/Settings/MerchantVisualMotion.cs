@@ -20,11 +20,15 @@ namespace Merchant2CuteII.script.Settings;
 /// </summary>
 public static class MerchantVisualMotion
 {
-    private static readonly Dictionary<ulong, Vector2> BasePositions = new();
-    private static readonly Dictionary<ulong, string> LoggedKeys = new();
+    private sealed record VisualOrigin(Vector2 Position, string Key);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node2D, VisualOrigin> Origins = new();
 
     private static readonly Dictionary<string, Vector2> OffsetOverrides = new();
     private static readonly Dictionary<string, float> ScaleOverrides = new();
+
+    // Skin Changer 1.0.36 可能在临时按钮入树前回放 _Ready，此时 GetPath 会触发引擎错误。
+    private static string NodeLabel(Node node) =>
+        node.IsInsideTree() ? node.GetPath().ToString() : node.Name.ToString();
 
     /// <summary>
     /// 组合 key = 商人 + **玩家选择的美术来源**（own = 本套，other = 借用）。
@@ -42,7 +46,8 @@ public static class MerchantVisualMotion
     /// <summary>对某个商人按钮应用位置与缩放（幂等，可反复调用）。</summary>
     public static void Apply(NMerchantButton button, Node2D visual)
     {
-        if (button == null || visual == null || !GodotObject.IsInstanceValid(visual))
+        if (!GodotObject.IsInstanceValid(button) || !GodotObject.IsInstanceValid(visual)
+            || button.IsQueuedForDeletion() || visual.IsQueuedForDeletion())
         {
             return;
         }
@@ -55,24 +60,19 @@ public static class MerchantVisualMotion
 
         MerchantKind kind = SkinApplier.ResolveKind(button) ?? MerchantKind.Real;
         if (!SkinChangerCompatibility.MayApply(button, kind)) return;
-        string key = Key(kind, SettingsHost.Current.For(kind));
-
-        ulong id = visual.GetInstanceId();
-        if (!BasePositions.TryGetValue(id, out Vector2 basePosition))
-        {
-            basePosition = visual.Position;
-            BasePositions[id] = basePosition;
-        }
-
+        // A different body source takes effect on the next visit. Keep tuning
+        // attached to the skeleton that was mounted when this node was created.
+        bool first = !Origins.TryGetValue(visual, out VisualOrigin? origin);
+        origin ??= Origins.GetValue(visual, node => new VisualOrigin(node.Position, Key(kind, SettingsHost.Current.For(kind))));
+        string key = origin.Key;
         Vector2 offset = GetOffset(key);
         float scale = GetScale(key);
-        visual.Position = basePosition + offset;
+        visual.Position = origin.Position + offset;
         visual.Scale = new Vector2(scale, scale);
 
-        if (!LoggedKeys.TryGetValue(id, out string? logged) || logged != key)
+        if (first)
         {
-            LoggedKeys[id] = key;
-            GD.Print($"[Merchant2CuteII] visual {key} on {visual.GetPath()}: offset=({offset.X:0.#},{offset.Y:0.#}) scale={scale:0.###}");
+            GD.Print($"[Merchant2CuteII] visual {key} on {NodeLabel(visual)}: offset=({offset.X:0.#},{offset.Y:0.#}) scale={scale:0.###}");
         }
     }
 
@@ -154,7 +154,7 @@ public static class MerchantVisualMotion
             {
                 if (BlitzMerchantCompatibility.IsButton(button))
                 {
-                    lines.Add($"{button.GetPath()}: blitz visual (normal-shop tuning skipped)");
+                    lines.Add($"{NodeLabel(button)}: blitz visual (normal-shop tuning skipped)");
                     WalkWithReport(child, lines);
                     continue;
                 }
@@ -165,18 +165,18 @@ public static class MerchantVisualMotion
                 if (visual is Node2D node2D)
                 {
                     MerchantKind kind = SkinApplier.ResolveKind(button) ?? MerchantKind.Real;
-                    string key = Key(kind, SettingsHost.Current.For(kind));
+                    string key = Origins.TryGetValue(node2D, out var origin) ? origin.Key : Key(kind, SettingsHost.Current.For(kind));
                     Vector2 offset = GetOffset(key);
                     float scale = GetScale(key);
-                    lines.Add($"{button.GetPath()}: key={key} offset=({offset.X:0.#},{offset.Y:0.#}) scale={scale:0.###} pos=({node2D.Position.X:0.#},{node2D.Position.Y:0.#})");
+                    lines.Add($"{NodeLabel(button)}: key={key} offset=({offset.X:0.#},{offset.Y:0.#}) scale={scale:0.###} pos=({node2D.Position.X:0.#},{node2D.Position.Y:0.#})");
                 }
                 else if (visual != null)
                 {
-                    lines.Add($"{button.GetPath()}: visual found but not Node2D ({visual.GetType().Name})");
+                    lines.Add($"{NodeLabel(button)}: visual found but not Node2D ({visual.GetType().Name})");
                 }
                 else
                 {
-                    lines.Add($"{button.GetPath()}: MerchantVisual NOT found");
+                    lines.Add($"{NodeLabel(button)}: MerchantVisual NOT found");
                 }
             }
 
@@ -203,26 +203,21 @@ public static class MerchantVisualMotion
                 return;
             }
 
-            Variant parsed = Godot.Json.ParseString(file.GetAsText());
+            using Variant parsed = Godot.Json.ParseString(file.GetAsText());
             if (parsed.VariantType != Variant.Type.Dictionary)
             {
                 return;
             }
 
-            Godot.Collections.Dictionary root = parsed.AsGodotDictionary();
-            foreach (Variant keyVariant in root.Keys)
+            using var root = parsed.AsGodotDictionary();
+            Reset();
+            foreach (string key in new[] { "real/own", "real/other", "fake/own", "fake/other" })
             {
-                string key = keyVariant.AsString();
-                var entry = root[keyVariant].AsGodotDictionary();
-                if (entry.ContainsKey("x") && entry.ContainsKey("y"))
-                {
-                    OffsetOverrides[key] = new Vector2((float)entry["x"].AsDouble(), (float)entry["y"].AsDouble());
-                }
-
-                if (entry.ContainsKey("scale"))
-                {
-                    ScaleOverrides[key] = (float)entry["scale"].AsDouble();
-                }
+                if (!root.TryGetValue(key, out Variant raw) || raw.VariantType != Variant.Type.Dictionary) continue;
+                using var entry = raw.AsGodotDictionary();
+                if (TryNumber(entry, "x", out float x) && TryNumber(entry, "y", out float y))
+                    SetOffset(key, new Vector2(x, y));
+                if (TryNumber(entry, "scale", out float scale)) SetScale(key, scale);
             }
 
             GD.Print("[Merchant2CuteII] visual tuning loaded: " + Describe());
@@ -233,11 +228,22 @@ public static class MerchantVisualMotion
         }
     }
 
-    public static void Save()
+    private static bool TryNumber(Godot.Collections.Dictionary entry, string key, out float number)
+    {
+        number = 0f;
+        if (!entry.TryGetValue(key, out Variant v) || v.VariantType is not (Variant.Type.Float or Variant.Type.Int))
+            return false;
+        number = (float)v.AsDouble();
+        return float.IsFinite(number);
+    }
+
+    public static void Save() => TrySave();
+
+    public static bool TrySave()
     {
         try
         {
-            var root = new Godot.Collections.Dictionary();
+            using var root = new Godot.Collections.Dictionary();
             foreach (string key in new[] { "real/own", "real/other", "fake/own", "fake/other" })
             {
                 bool hasOffset = OffsetOverrides.ContainsKey(key);
@@ -247,27 +253,23 @@ public static class MerchantVisualMotion
                     continue;
                 }
 
-                Vector2 offset = GetOffset(key);
-                var entry = new Godot.Collections.Dictionary
+                using var entry = new Godot.Collections.Dictionary();
+                if (hasOffset)
                 {
-                    ["x"] = offset.X,
-                    ["y"] = offset.Y,
-                    ["scale"] = GetScale(key),
-                };
+                    Vector2 offset = GetOffset(key);
+                    entry["x"] = offset.X;
+                    entry["y"] = offset.Y;
+                }
+                if (hasScale) entry["scale"] = GetScale(key);
                 root[key] = entry;
             }
-
-            using Godot.FileAccess? file = Godot.FileAccess.Open(TuningPath, Godot.FileAccess.ModeFlags.Write);
-            if (file == null)
-            {
-                return;
-            }
-
-            file.StoreString(Godot.Json.Stringify(root, "  "));
+            SettingsStore.WriteVerified(TuningPath, Godot.Json.Stringify(root, "  "));
+            return true;
         }
         catch (Exception ex)
         {
             GD.PrintErr($"[Merchant2CuteII] tuning save failed: {ex.Message}");
+            return false;
         }
     }
 
@@ -275,17 +277,17 @@ public static class MerchantVisualMotion
 
     public static void AddOffsetDelta(string key, Vector2 delta)
     {
-        OffsetOverrides[key] = GetOffset(key) + delta;
+        SetOffset(key, GetOffset(key) + delta);
     }
 
     public static void SetOffset(string key, Vector2 value)
     {
-        OffsetOverrides[key] = value;
+        if (value.IsFinite()) OffsetOverrides[key] = value;
     }
 
     public static void SetScale(string key, float value)
     {
-        ScaleOverrides[key] = Mathf.Clamp(value, 0.02f, 3f);
+        if (float.IsFinite(value) && value > 0) ScaleOverrides[key] = Mathf.Clamp(value, 0.02f, 3f);
     }
 
     public static void Reset(string? key = null)
@@ -319,7 +321,8 @@ public static class MerchantVisualMotion
     /// <summary>清掉已释放节点的基准位，避免字典无限增长。</summary>
     public static void Prune()
     {
-        BasePositions.Clear();
+        foreach (var pair in Origins)
+            if (!GodotObject.IsInstanceValid(pair.Key)) Origins.Remove(pair.Key);
     }
 
     public static void ReapplyAll()

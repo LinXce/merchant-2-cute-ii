@@ -26,7 +26,7 @@ public static class SettingsText
 
     private static bool IsChinese => Language != UiLanguage.English;
 
-    private static string T(string en, string zh)
+    internal static string T(string en, string zh)
     {
         return IsChinese ? zh : en;
     }
@@ -44,9 +44,10 @@ public static class SettingsText
     public static string Field(string key) => key switch
     {
         "bodySet" => T("Body art", "身体美术"),
-        "handSet" => T("Hand art", "手部美术"),
-        "handVariant" => T("Hand variant", "手部变体"),
-        "showLeg" => T("Show leg texture in shop UI", "商店界面显示腿部贴图"),
+        "handSet" => T("Hand art", "手脚美术"),
+        "handVariant" => T("Hand variant", "手脚款式"),
+        "showAnklet" => T("Show anklet", "显示脚链"),
+        "showLeg" => T("Show legs in shop", "购买界面显示腿部"),
         "language" => T("Voice language", "语音语言"),
         "tone" => T("Voice style", "语音音色"),
         "volume" => T("Voice volume", "语音音量"),
@@ -59,6 +60,11 @@ public static class SettingsText
         "foot" => T("Barefoot", "裸足"),
         "white" => T("White stockings", "白丝"),
         "black" => T("Black stockings", "黑丝"),
+        "foot_new" => T("Barefoot (New)", "裸足（新版）"),
+        "white_new" => T("White stockings (New)", "白丝（新版）"),
+        "black_new" => T("Black stockings (New)", "黑丝（新版）"),
+        "white_stirrup" => T("White stirrups", "白丝（踩脚）"),
+        "black_stirrup" => T("Black stirrups", "黑丝（踩脚）"),
         "default" => T("Vanilla", "原版"),
         "jp" => T("Japanese", "日语"),
         "zh" => T("Chinese", "中文"),
@@ -89,19 +95,28 @@ public static class SettingsText
             "仅影响普通商店。极速商人使用独立立绘。"),
         "handSet" => T(
             "Art used for the hands. White / black stockings are only available with the shop merchant's hand art.",
-            "手部使用的美术；白丝、黑丝只有在使用商店商人的手部美术时才可选。"),
+            "只有商店商人的手脚美术支持白丝和黑丝。"),
         "handVariant" => T(
-            "Options follow the hand art selected above.",
-            "可选项会跟随上面选择的手部美术变化。"),
+            "Each hand art remembers its own choice. Switching back restores it.",
+            "两套手脚美术分别记住上次选择的款式，切换回来时自动恢复。"),
+        "anklet" => T(
+            "Available with all eight foot styles from the shop merchant.",
+            "商店商人的八款脚部变体均可搭配脚链，包括踩脚款。"),
+        "ankletNeedsFoot" => T(
+            "Select a foot style first.",
+            "选择裸足或丝袜后可用"),
+        "ankletUnavailable" => T(
+            "Included in the reverse merchant art.",
+            "假商人的脚链已包含在美术中"),
         "leg" => T(
-            "Available when the hand variant is Hand; hidden for barefoot / white / black.",
-            "手部变体为“手”时可开启；裸足 / 白丝 / 黑丝 时固定不显示。"),
+            "Shows the leg overlay in regular shops when using Hand.",
+            "仅在普通商店的购买界面显示，极速模式始终隐藏。"),
         "legNeedsHand" => T(
-            "Only available when the hand variant is Hand.",
-            "只有在手部变体为“手”时才可以开关这张腿部贴图。"),
+            "Select Hand to enable.",
+            "选择「手」后可用"),
         "legUnavailable" => T(
-            "This leg texture belongs to the shop merchant art; unavailable while using the reverse merchant art.",
-            "这张腿部贴图属于商店商人美术，选用假商人美术时不可用。"),
+            "Requires both shop art sets.",
+            "身体和手脚需使用商店商人美术"),
         "bodyLocked" => T(
             "The reverse merchant's body always uses its own art.",
             "假商人的身体固定使用假商人美术。"),

@@ -141,7 +141,7 @@ public sealed class MerchantBaseLibConfig : SimpleModConfig
     public static VoiceToneOption VoiceTone
     {
         get => SettingsOptions.ToToneOption(SettingsHost.Current.Voice.Tone);
-        set => Set(() => SettingsHost.Current.Voice.Tone = SettingsOptions.ToValue(value));
+        set => Set(() => SettingsOptions.SelectTone(SettingsHost.Current.Voice, value));
     }
 
     [ConfigSlider(min: -12, max: 12, step: 1, Format = "{0:+0;-0;0} dB")]

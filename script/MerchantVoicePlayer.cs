@@ -12,6 +12,10 @@ internal static class MerchantVoiceMix
     private const string BusName = "Merchant2CuteII.Voice";
     private const string Output = "SFX";
 
+    // 旧中文原声约 -18 LUFS，其他音色约 -22 LUFS。仅在播放时校准，不改原文件或音量设置。
+    internal static float Gain(VoiceSettings voice) =>
+        voice.Tone == VoiceTones.Classic ? Mathf.DbToLinear(voice.VolumeDb - 4f) : voice.LinearGain;
+
     internal static string PlaybackBus()
     {
         // 只在播放时建立。Skin Changer 重新加载提供者时复用，游戏重置音频布局后再重建。
@@ -48,7 +52,7 @@ internal sealed class MerchantVoicePlayer
 
         var voice = SettingsHost.Current.Voice;
         if (current._voice != (voice.Language, voice.Tone)) current.Stop();
-        else current._player.VolumeLinear = Mathf.Max(0f, current._sourceVolume * voice.LinearGain);
+        else current._player.VolumeLinear = Mathf.Max(0f, current._sourceVolume * MerchantVoiceMix.Gain(voice));
     }
 
     internal static void StopActive()
@@ -80,8 +84,11 @@ internal sealed class MerchantVoicePlayer
     {
         if (Merge(group)) return true;
         var voice = SettingsHost.Current.Voice;
-        // 只用本机随机源起步，之后轮换。同组的备选都能听到，不消费游戏随机数。
-        int take = LastTake.TryGetValue(group, out int last) ? last % count + 1 : Random.Shared.Next(1, count + 1);
+        // 经典中文独立轮换，从保留旧录音的 01 开始。其他音色仍用本机随机源起步。
+        bool classic = voice.Tone == VoiceTones.Classic;
+        string rotation = classic ? "classic:" + group : group;
+        int take = LastTake.TryGetValue(rotation, out int last) ? last % count + 1
+            : classic ? 1 : Random.Shared.Next(1, count + 1);
         string path = $"res://debug_audio/merchant2cute_ii/{voice.Language}/{voice.Tone}/{group}_{take:00}.wav";
         // 管理器既可以直接挂载整包，也可以将提供者的资源隔离。调用方已经对当前商人检查归属。
         var stream = ResourceLoader.Exists(path)
@@ -105,11 +112,11 @@ internal sealed class MerchantVoicePlayer
         StopActive();
         _player.Bus = MerchantVoiceMix.PlaybackBus();
         _player.Stream = stream;
-        _player.VolumeLinear = Mathf.Max(0f, volume * voice.LinearGain);
+        _player.VolumeLinear = Mathf.Max(0f, volume * MerchantVoiceMix.Gain(voice));
         _player.Play();
         if (!_player.Playing) return false;
 
-        LastTake[group] = take;
+        LastTake[rotation] = take;
         _voice = (voice.Language, voice.Tone);
         _sourceVolume = volume;
         _lastGroup = group;

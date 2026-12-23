@@ -20,7 +20,7 @@ namespace MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
 /// merchant real|fake hand-set &lt;own|other|toggle&gt;
 /// merchant real leg &lt;on|off|toggle&gt;
 /// merchant real|fake anklet &lt;on|off|toggle&gt;
-/// merchant voice &lt;default|jp|zh|en|toggle|db &lt;value&gt;|tone high|girl&gt;
+/// merchant voice &lt;default|jp|zh|en|toggle|db &lt;value&gt;|tone high|girl|classic&gt;
 /// </code>
 /// 旧语法仍然可用（会同时改两个商人，与旧版行为一致）：
 /// <code>
@@ -274,18 +274,19 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
              || !Array.Exists(languages, option => option == language))))
         {
             return new CmdResult(false, expanded
-                ? "Usage: merchant voice default|jp|zh|en [high|girl] | tone high|girl | toggle | status | db <value>"
+                ? "Usage: merchant voice default|jp|zh|en [high|girl] | zh classic | tone high|girl|classic | toggle | status | db <value>"
                 : "Usage: merchant voice default|jp|zh|toggle|status|db <value>");
         }
 
+        string targetLanguage = changeToneOnly ? voice.Language : language;
+        string? tone = args.Length == 3 ? args[2].ToLowerInvariant() : null;
         if (changeToneOnly || changeBoth)
         {
-            string? tone = args.Length == 3 ? args[2].ToLowerInvariant() : null;
-            if (!expanded || tone is not (VoiceTones.High or VoiceTones.Girl))
-                return new CmdResult(false, expanded ? "Usage: merchant voice tone high|girl" : "Voice styles require game v0.115.0+");
-            voice.Tone = tone;
+            if (!expanded || tone == null || !Array.Exists(VoiceTones.ForLanguage(targetLanguage), t => t == tone))
+                return new CmdResult(false, expanded ? "Usage: merchant voice tone high|girl | merchant voice zh classic" : "Voice styles require game v0.115.0+");
         }
-        if (!changeToneOnly) voice.Language = language;
+        voice.Language = targetLanguage;
+        if (tone != null) voice.Tone = tone;
         return CommitSettings(expanded ? $"voice -> {voice.Language} / {voice.Tone}" : $"voice language -> {voice.Language}");
     }
 

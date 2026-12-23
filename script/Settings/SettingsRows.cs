@@ -229,7 +229,7 @@ public static class SettingsRows
         if (SettingsText.ContextualVoice)
         {
             AddDropdownRow(column, SettingsText.Field("tone"),
-                () => VoiceTones.All,
+                () => VoiceTones.ForLanguage(SettingsHost.Current.Voice.Language),
                 v => SettingsText.Option(v),
                 () => SettingsHost.Current.Voice.Tone,
                 value => Mutate(() => SettingsHost.Current.Voice.Tone = VoiceTones.Normalize(value)),

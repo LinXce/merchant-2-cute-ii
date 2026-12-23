@@ -76,7 +76,7 @@ public static class RitsuLibSettings
                         section.AddEnumChoice("voiceTone", Text("语音音色 / Voice style"),
                             Binding("voiceTone",
                                 () => SettingsOptions.ToToneOption(SettingsHost.Current.Voice.Tone),
-                                value => SettingsHost.Current.Voice.Tone = SettingsOptions.ToValue(value)),
+                                value => SettingsOptions.SelectTone(SettingsHost.Current.Voice, value)),
                             option => Text(SettingsText.Option(SettingsOptions.ToValue(option))));
                     }
 

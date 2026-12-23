@@ -71,6 +71,7 @@ public static class SettingsText
         "en" => T("English", "英语"),
         "high" => T("High", "高音（萝莉音）"),
         "girl" => T("Girl", "少女音"),
+        "classic" => T("Classic (Chinese)", "经典（清冷）"),
         _ => key,
     };
 
@@ -121,8 +122,8 @@ public static class SettingsText
             "The reverse merchant's body always uses its own art.",
             "假商人的身体固定使用假商人美术。"),
         "voice" when ContextualVoice => T(
-            "Both merchants share the same voice. Combat sounds stay unchanged.",
-            "两位商人共用语言和音色，战斗保留原声。"),
+            "Both merchants share a voice. Select Chinese for the classic voice. Combat sounds stay unchanged.",
+            "两位商人共用音色。选择中文可用经典配音，战斗保留原声。"),
         "voice" => T(
             "Replaces the merchant's voice lines.",
             "替换商人的语音。"),

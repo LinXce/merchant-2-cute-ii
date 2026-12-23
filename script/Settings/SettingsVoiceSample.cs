@@ -37,7 +37,7 @@ internal sealed class SettingsVoiceSample
         if (_path != path || _kind != kind) Stop();
         _kind = kind;
         _path = path;
-        _audio.VolumeLinear = voice.LinearGain;
+        _audio.VolumeLinear = ContextualVoice ? MerchantVoiceMix.Gain(voice) : voice.LinearGain;
         _button.Disabled = path == null;
         _button.TooltipText = path == null ? T("Select a custom voice first.", "选择自定义语音后可试听。") : Hint("voice");
     }

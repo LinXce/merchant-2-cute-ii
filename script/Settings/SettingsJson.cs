@@ -218,12 +218,14 @@ public static class SettingsJson
             return fallback;
         }
 
-        return new VoiceSettings
+        var voice = new VoiceSettings
         {
             Language = ReadString(node, "language") ?? fallback.Language,
-            Tone = ReadString(node, "tone") ?? fallback.Tone,
+            Tone = ReadString(node, "tone") ?? fallback.SharedTone,
             VolumeDb = ReadFloat(node, "volumeDb") ?? fallback.VolumeDb,
         };
+        voice.ClassicChinese = ReadBool(node, "classicChinese") ?? voice.ClassicChinese;
+        return voice;
     }
 
     private static JsonObject WriteSkin(MerchantSkinSettings skin)
@@ -241,12 +243,15 @@ public static class SettingsJson
 
     private static JsonObject WriteVoice(VoiceSettings voice)
     {
-        return new JsonObject
+        var node = new JsonObject
         {
             ["language"] = voice.Language,
-            ["tone"] = voice.Tone,
+            ["tone"] = voice.SharedTone,
             ["volumeDb"] = Math.Round(voice.VolumeDb, 2),
         };
+        // 旧版本仍可读取高音和少女音，经典中文独立保存。
+        if (voice.ClassicChinese) node["classicChinese"] = true;
+        return node;
     }
 
     // 大小写宽松读取（旧文件 PascalCase，新文件 camelCase）

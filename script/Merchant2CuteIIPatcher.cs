@@ -195,19 +195,20 @@ public static class MerchantVoiceSfxPatch
 
     public static bool TryPlayVoice(string voicePath, float volume, float extraDb = 0f)
     {
+        // 旧版的音效池即使拿到空录音也会返回播放编号。先验证资源，失败时交还游戏原声。
+        if (NonInteractiveMode.IsActive) return false;
+        string path = $"res://debug_audio/{voicePath}";
+        if (!ResourceLoader.Exists(path)) return false;
+        AudioStream? stream = ResourceLoader.Load<AudioStream>(path);
+        if (stream == null || !(stream.GetLength() > 0)) return false;
+
         float adjustedVolume = Mathf.Max(0f, volume * Mathf.DbToLinear(extraDb));
 
-        if (NDebugAudioManager.Instance != null)
+        if (NDebugAudioManager.Instance is { } pool && GodotObject.IsInstanceValid(pool)
+            && pool.IsInsideTree() && !pool.IsQueuedForDeletion())
         {
-            NDebugAudioManager.Instance.Play(voicePath, adjustedVolume);
+            pool.Play(voicePath, adjustedVolume);
             return true;
-        }
-
-        AudioStream? stream = ResourceLoader.Load<AudioStream>($"res://debug_audio/{voicePath}");
-        if (stream == null)
-        {
-            GD.PrintErr($"[Merchant2CuteII] Merchant voice stream not found: res://debug_audio/{voicePath}");
-            return false;
         }
 
         SceneTree? tree = Engine.GetMainLoop() as SceneTree;
@@ -228,7 +229,9 @@ public static class MerchantVoiceSfxPatch
         tree.Root.AddChild(player);
         player.Finished += player.QueueFree;
         player.Play();
-        return true;
+        if (player.Playing) return true;
+        player.QueueFree();
+        return false;
     }
 }
 

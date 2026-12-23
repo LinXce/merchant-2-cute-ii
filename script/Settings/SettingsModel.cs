@@ -199,10 +199,19 @@ public static class VoiceTones
 {
     public const string High = "high";
     public const string Girl = "girl";
-    public static readonly string[] All = { High, Girl };
+    public const string Classic = "classic";
+    private static readonly string[] Shared = { High, Girl };
+    public static readonly string[] All = { High, Girl, Classic };
 
-    public static string Normalize(string? value) =>
-        string.Equals(value?.Trim(), Girl, StringComparison.OrdinalIgnoreCase) ? Girl : High;
+    public static string[] ForLanguage(string language) =>
+        language == VoiceLanguages.Chinese ? All : Shared;
+
+    public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        Girl => Girl,
+        Classic => Classic,
+        _ => High,
+    };
 }
 
 public enum MerchantKind
@@ -292,8 +301,24 @@ public sealed class VoiceSettings
     /// <summary><see cref="VoiceLanguages"/> 之一。</summary>
     public string Language { get; set; } = VoiceLanguages.Default;
 
-    /// <summary>真、假商人共用同一音色。旧版配置没有此字段时保留高音。</summary>
-    public string Tone { get; set; } = VoiceTones.High;
+    // 保留旧配置的通用音色。临时切到日语或英语时仍用它，切回中文再恢复经典。
+    internal string SharedTone { get; private set; } = VoiceTones.High;
+    internal bool ClassicChinese { get; set; }
+    public string Tone
+    {
+        get => Language == VoiceLanguages.Chinese && ClassicChinese ? VoiceTones.Classic : SharedTone;
+        set
+        {
+            string tone = VoiceTones.Normalize(value);
+            if (tone == VoiceTones.Classic)
+            {
+                ClassicChinese = true;
+                return;
+            }
+            SharedTone = tone;
+            if (Language == VoiceLanguages.Chinese) ClassicChinese = false;
+        }
+    }
 
     /// <summary>相对原版商人的音量增量（dB），-12 ~ +12。</summary>
     public float VolumeDb { get; set; }
@@ -301,7 +326,6 @@ public sealed class VoiceSettings
     public void Normalize()
     {
         Language = VoiceLanguages.Normalize(Language);
-        Tone = VoiceTones.Normalize(Tone);
         VolumeDb = float.IsFinite(VolumeDb) ? System.Math.Clamp(VolumeDb, -12f, 12f) : 0f;
     }
 
@@ -309,7 +333,10 @@ public sealed class VoiceSettings
 
     public VoiceSettings Clone()
     {
-        return new VoiceSettings { Language = Language, Tone = Tone, VolumeDb = VolumeDb };
+        return new VoiceSettings
+        {
+            Language = Language, SharedTone = SharedTone, ClassicChinese = ClassicChinese, VolumeDb = VolumeDb,
+        };
     }
 }
 

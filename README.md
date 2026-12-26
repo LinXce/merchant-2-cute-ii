@@ -1,9 +1,9 @@
-﻿# [STS2 mod] Merchant 2 Cute II
+# [STS2 mod] Merchant 2 Cute II
 
 ![godot](https://img.shields.io/badge/godot-4.5-478cbf?style=flat)
 ![dotnet](https://img.shields.io/badge/.NET-9.0-512bd4?style=flat)
 ![game](https://img.shields.io/badge/STS2-0.107.1%20~%200.115.0-8a1c1c?style=flat)
-![version](https://img.shields.io/badge/version-2.3.2-red?style=flat)
+![version](https://img.shields.io/badge/version-2.3.3-red?style=flat)
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
@@ -34,7 +34,7 @@ Artwork was AI-generated and then edited by hand.
 - **Art selection** is independent for each merchant. The regular merchant can borrow the reverse merchant's body. The reverse and Blitz merchants keep their own bodies.
 - **Hand styles** follow the selected hand art. Shop art supports the hand, three classic foot styles, three revised styles and two stirrup styles. An optional anklet is available for all eight foot styles and defaults to off. Reverse art keeps its hand and original foot with the anklet included.
 - **Extra leg art** defaults to on. Only the regular shop shows it, with the merchant's own body and hand art and the hand style selected. Blitz and reverse shops keep it hidden.
-- **Shop voices** on game v0.115.0 and later include vanilla, Chinese, Japanese and US English. Chinese offers High, Girl and Classic. Japanese and English offer High and Girl. Both merchants share the voice settings and a −12 to +12 dB slider. Combat audio stays unchanged.
+- **Shop voices** on game v0.115.0 and later include vanilla, Chinese, Japanese and US English. All three languages offer High and Girl. Chinese and Japanese each have a Classic option. Both merchants share the voice settings and a −12 to +12 dB slider. Combat audio stays unchanged.
 - **Saved choices** are tracked separately for each merchant and hand art set. The mod reads existing settings and writes the nearest classic style to the legacy fields.
 
 ## In-game settings
@@ -76,8 +76,9 @@ merchant real leg <on|off|toggle>     # extra decoration in the regular shop
 merchant voice zh high                # Chinese, High
 merchant voice zh classic             # Classic Chinese voice
 merchant voice jp girl                # Japanese, Girl
+merchant voice jp classic             # Classic Japanese voice
 merchant voice en                     # English, reuse the last High or Girl selection
-merchant voice tone high|girl|classic  # change style only, classic requires Chinese
+merchant voice tone high|girl|classic  # change style only, classic works in Chinese and Japanese
 merchant voice default|toggle|status
 merchant voice db <value>
 merchant tune                        # fine-tune the visual offset/scale, per merchant × art set
@@ -96,6 +97,12 @@ merchant tune                        # fine-tune the visual offset/scale, per me
 Older and unknown game versions retain the vanilla, Japanese and Chinese voice choices. Desktop simulations cover iOS loading order and two-player visuals. Physical iOS devices and two-machine network sessions remain untested.
 
 ## Changelog
+
+**v2.3.3**
+
+- On game v0.115.0 and later, choose **Japanese → Classic (Japanese)** and press **Listen** to hear the original greeting. Both merchants share it as they did in earlier versions.
+- The original Japanese MP3s for the greeting, purchase thanks and low-gold response play first in their rotations. Another 43 lines cover the regular shop, Blitz and the reverse merchant. Combat sounds stay unchanged.
+- The mod remembers the Classic choice separately for Chinese and Japanese. Existing language, style and volume settings carry over. On game v0.111.1, selecting Japanese still plays the original recordings.
 
 **v2.3.2**
 

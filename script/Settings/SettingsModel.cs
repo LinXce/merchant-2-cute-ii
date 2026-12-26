@@ -204,7 +204,7 @@ public static class VoiceTones
     public static readonly string[] All = { High, Girl, Classic };
 
     public static string[] ForLanguage(string language) =>
-        language == VoiceLanguages.Chinese ? All : Shared;
+        language is VoiceLanguages.Chinese or VoiceLanguages.Japanese ? All : Shared;
 
     public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
     {
@@ -301,23 +301,42 @@ public sealed class VoiceSettings
     /// <summary><see cref="VoiceLanguages"/> 之一。</summary>
     public string Language { get; set; } = VoiceLanguages.Default;
 
-    // 保留旧配置的通用音色。临时切到日语或英语时仍用它，切回中文再恢复经典。
+    // 沿用旧配置中的通用音色。中文、日语各自记忆是否选用经典，英语始终使用通用音色。
     internal string SharedTone { get; private set; } = VoiceTones.High;
     internal bool ClassicChinese { get; set; }
+    internal bool ClassicJapanese { get; set; }
     public string Tone
     {
-        get => Language == VoiceLanguages.Chinese && ClassicChinese ? VoiceTones.Classic : SharedTone;
+        get => Language switch
+        {
+            VoiceLanguages.Chinese when ClassicChinese => VoiceTones.Classic,
+            VoiceLanguages.Japanese when ClassicJapanese => VoiceTones.Classic,
+            _ => SharedTone,
+        };
         set
         {
             string tone = VoiceTones.Normalize(value);
-            if (tone == VoiceTones.Classic)
-            {
-                ClassicChinese = true;
-                return;
-            }
-            SharedTone = tone;
-            if (Language == VoiceLanguages.Chinese) ClassicChinese = false;
+            bool classic = tone == VoiceTones.Classic;
+            if (Language == VoiceLanguages.Chinese) ClassicChinese = classic;
+            if (Language == VoiceLanguages.Japanese) ClassicJapanese = classic;
+            if (!classic) SharedTone = tone;
         }
+    }
+
+    // 试听和店内播放共用映射。日语四个首句直接使用旧包的三个 MP3（含原始拼写）。
+    internal string ShopClipPath(string group, int take)
+    {
+        if (Language == VoiceLanguages.Japanese && Tone == VoiceTones.Classic && take == 1)
+        {
+            switch (group)
+            {
+                case "real_open":
+                case "fake_welcome": return "res://debug_audio/jp/welcome.mp3";
+                case "real_buy": return "res://debug_audio/jp/thanks.mp3";
+                case "real_gold": return "res://debug_audio/jp/disapointment.mp3";
+            }
+        }
+        return $"res://debug_audio/merchant2cute_ii/{Language}/{Tone}/{group}_{take:00}.wav";
     }
 
     /// <summary>相对原版商人的音量增量（dB），-12 ~ +12。</summary>
@@ -335,7 +354,8 @@ public sealed class VoiceSettings
     {
         return new VoiceSettings
         {
-            Language = Language, SharedTone = SharedTone, ClassicChinese = ClassicChinese, VolumeDb = VolumeDb,
+            Language = Language, SharedTone = SharedTone, VolumeDb = VolumeDb,
+            ClassicChinese = ClassicChinese, ClassicJapanese = ClassicJapanese,
         };
     }
 }

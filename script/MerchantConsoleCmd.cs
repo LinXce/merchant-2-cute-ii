@@ -274,7 +274,7 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
              || !Array.Exists(languages, option => option == language))))
         {
             return new CmdResult(false, expanded
-                ? "Usage: merchant voice default|jp|zh|en [high|girl] | zh classic | tone high|girl|classic | toggle | status | db <value>"
+                ? "Usage: merchant voice default|jp|zh|en [high|girl] | zh|jp classic | tone high|girl|classic | toggle | status | db <value>"
                 : "Usage: merchant voice default|jp|zh|toggle|status|db <value>");
         }
 
@@ -283,7 +283,7 @@ public partial class MerchantConsoleCmd : AbstractConsoleCmd
         if (changeToneOnly || changeBoth)
         {
             if (!expanded || tone == null || !Array.Exists(VoiceTones.ForLanguage(targetLanguage), t => t == tone))
-                return new CmdResult(false, expanded ? "Usage: merchant voice tone high|girl | merchant voice zh classic" : "Voice styles require game v0.115.0+");
+                return new CmdResult(false, expanded ? "Usage: merchant voice tone high|girl | merchant voice zh|jp classic" : "Voice styles require game v0.115.0+");
         }
         voice.Language = targetLanguage;
         if (tone != null) voice.Tone = tone;

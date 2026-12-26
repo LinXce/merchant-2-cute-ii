@@ -45,6 +45,7 @@ public enum VoiceToneOption
     High = 0,
     Girl = 1,
     ClassicChinese = 2,
+    ClassicJapanese = 3,
 }
 
 public static class SettingsOptions
@@ -84,7 +85,7 @@ public static class SettingsOptions
     public static string ToValue(VoiceToneOption option) => option switch
     {
         VoiceToneOption.Girl => VoiceTones.Girl,
-        VoiceToneOption.ClassicChinese => VoiceTones.Classic,
+        VoiceToneOption.ClassicChinese or VoiceToneOption.ClassicJapanese => VoiceTones.Classic,
         _ => VoiceTones.High,
     };
 
@@ -95,11 +96,19 @@ public static class SettingsOptions
         _ => VoiceToneOption.High,
     };
 
-    // 第三方设置页使用固定枚举，选择 ClassicChinese 时同时切换到中文。
+    public static VoiceToneOption ToToneOption(string? value, string language)
+    {
+        var option = ToToneOption(value);
+        return option == VoiceToneOption.ClassicChinese && language == VoiceLanguages.Japanese
+            ? VoiceToneOption.ClassicJapanese : option;
+    }
+
+    // 第三方设置页使用固定枚举，选择经典音色时同时切换到对应语言。
     internal static void SelectTone(VoiceSettings voice, VoiceToneOption option)
     {
         if (!SettingsText.ContextualVoice) return;
         if (option == VoiceToneOption.ClassicChinese) voice.Language = VoiceLanguages.Chinese;
+        if (option == VoiceToneOption.ClassicJapanese) voice.Language = VoiceLanguages.Japanese;
         voice.Tone = ToValue(option);
     }
 

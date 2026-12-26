@@ -220,11 +220,12 @@ public static class SettingsJson
 
         var voice = new VoiceSettings
         {
-            Language = ReadString(node, "language") ?? fallback.Language,
+            Language = VoiceLanguages.Normalize(ReadString(node, "language") ?? fallback.Language),
             Tone = ReadString(node, "tone") ?? fallback.SharedTone,
             VolumeDb = ReadFloat(node, "volumeDb") ?? fallback.VolumeDb,
         };
         voice.ClassicChinese = ReadBool(node, "classicChinese") ?? voice.ClassicChinese;
+        voice.ClassicJapanese = ReadBool(node, "classicJapanese") ?? voice.ClassicJapanese;
         return voice;
     }
 
@@ -249,8 +250,9 @@ public static class SettingsJson
             ["tone"] = voice.SharedTone,
             ["volumeDb"] = Math.Round(voice.VolumeDb, 2),
         };
-        // 旧版本仍可读取高音和少女音，经典中文独立保存。
+        // 旧版本仍可读取高音和少女音，两种经典音色按语言独立保存。
         if (voice.ClassicChinese) node["classicChinese"] = true;
+        if (voice.ClassicJapanese) node["classicJapanese"] = true;
         return node;
     }
 

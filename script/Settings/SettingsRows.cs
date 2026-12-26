@@ -58,6 +58,15 @@ public static class SettingsRows
                 for (int i = 0; i < options.Length; i++)
                     dropdown.AddItem(optionLabelProvider(options[i]), i);
             }
+            else
+            {
+                // 中日文都使用 classic 键，切换语种时显示名仍需刷新。
+                for (int i = 0; i < options.Length; i++)
+                {
+                    string text = optionLabelProvider(options[i]);
+                    if (dropdown.GetItemText(i) != text) dropdown.SetItemText(i, text);
+                }
+            }
             dropdown.Selected = Math.Max(0, Array.IndexOf(built, readCurrent()));
         }
         Refresh();
@@ -230,7 +239,7 @@ public static class SettingsRows
         {
             AddDropdownRow(column, SettingsText.Field("tone"),
                 () => VoiceTones.ForLanguage(SettingsHost.Current.Voice.Language),
-                v => SettingsText.Option(v),
+                v => SettingsText.ToneLabel(SettingsOptions.ToToneOption(v, SettingsHost.Current.Voice.Language)),
                 () => SettingsHost.Current.Voice.Tone,
                 value => Mutate(() => SettingsHost.Current.Voice.Tone = VoiceTones.Normalize(value)),
                 null, refreshers);

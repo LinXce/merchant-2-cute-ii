@@ -14,7 +14,8 @@ internal static class MerchantVoiceMix
 
     // 旧中文原声约 -18 LUFS，其他音色约 -22 LUFS。仅在播放时校准，不改原文件或音量设置。
     internal static float Gain(VoiceSettings voice) =>
-        voice.Tone == VoiceTones.Classic ? Mathf.DbToLinear(voice.VolumeDb - 4f) : voice.LinearGain;
+        voice.Language == VoiceLanguages.Chinese && voice.Tone == VoiceTones.Classic
+            ? Mathf.DbToLinear(voice.VolumeDb - 4f) : voice.LinearGain;
 
     internal static string PlaybackBus()
     {
@@ -84,17 +85,17 @@ internal sealed class MerchantVoicePlayer
     {
         if (Merge(group)) return true;
         var voice = SettingsHost.Current.Voice;
-        // 经典中文独立轮换，从保留旧录音的 01 开始。其他音色仍用本机随机源起步。
+        // 两种经典配音分别从旧录音所在的 01 开始，切换语言互不消耗次数。
         bool classic = voice.Tone == VoiceTones.Classic;
-        string rotation = classic ? "classic:" + group : group;
+        string rotation = classic ? voice.Language + ":classic:" + group : group;
         int take = LastTake.TryGetValue(rotation, out int last) ? last % count + 1
             : classic ? 1 : Random.Shared.Next(1, count + 1);
-        string path = $"res://debug_audio/merchant2cute_ii/{voice.Language}/{voice.Tone}/{group}_{take:00}.wav";
+        string path = voice.ShopClipPath(group, take);
         // 管理器既可以直接挂载整包，也可以将提供者的资源隔离。调用方已经对当前商人检查归属。
         var stream = ResourceLoader.Exists(path)
-            ? ResourceLoader.Load<AudioStreamWav>(path)
+            ? ResourceLoader.Load<AudioStream>(path)
             : SkinChangerCompatibility.IsManaged
-                ? SkinChangerCompatibility.LoadResource(path, parent, kind) as AudioStreamWav
+                ? SkinChangerCompatibility.LoadResource(path, parent, kind) as AudioStream
                 : null;
         if (stream == null || stream.GetLength() <= 0)
         {

@@ -25,8 +25,16 @@ internal static class MerchantShopVoice
         internal bool Reopened;
         internal bool Responded;
         internal bool StartingFight;
-        internal bool GenericNext;
-        internal bool ClassicGenericNext = true;
+        private bool _genericNext;
+        private bool _classicZhNext = true;
+        private bool _classicJpNext = true;
+
+        internal ref bool GenericNext(VoiceSettings voice)
+        {
+            if (voice.Tone != VoiceTones.Classic) return ref _genericNext;
+            if (voice.Language == VoiceLanguages.Japanese) return ref _classicJpNext;
+            return ref _classicZhNext;
+        }
     }
 
     private static readonly ConditionalWeakTable<NMerchantInventory, Visit> Visits = new();
@@ -149,9 +157,8 @@ internal static class MerchantShopVoice
                 MerchantCardRemovalEntry => "real_remove",
                 _ => null
             };
-            // 经典中文首次购买先播原有的感谢，再交替播放商品专属台词。
-            ref bool genericNext = ref (SettingsHost.Current.Voice.Tone == VoiceTones.Classic
-                ? ref visit.ClassicGenericNext : ref visit.GenericNext);
+            // 经典配音首次购买先播原有的感谢，再交替播放商品专属台词。
+            ref bool genericNext = ref visit.GenericNext(SettingsHost.Current.Voice);
             bool useSpecific = specific != null && !genericNext;
             bool played = useSpecific ? Play(specific!) : Play("real_buy", 3);
             if (played) genericNext = useSpecific;

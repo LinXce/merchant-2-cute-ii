@@ -29,7 +29,7 @@ internal sealed class SettingsVoiceSample
         string? path = voice.Language switch
         {
             VoiceLanguages.Default => null,
-            _ when ContextualVoice => $"res://debug_audio/merchant2cute_ii/{voice.Language}/{voice.Tone}/{group}_01.wav",
+            _ when ContextualVoice => voice.ShopClipPath(group, 1),
             VoiceLanguages.Japanese => "res://debug_audio/jp/welcome.mp3",
             VoiceLanguages.Chinese => kind == MerchantKind.Real ? "res://debug_audio/zh/welcome1.wav" : "res://debug_audio/zh/welcome2.wav",
             _ => null

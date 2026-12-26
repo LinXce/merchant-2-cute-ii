@@ -1,9 +1,9 @@
-﻿# [STS2 mod] 商人娘化mod2
+# [STS2 mod] 商人娘化mod2
 
 ![godot](https://img.shields.io/badge/godot-4.5-478cbf?style=flat)
 ![dotnet](https://img.shields.io/badge/.NET-9.0-512bd4?style=flat)
 ![game](https://img.shields.io/badge/STS2-0.107.1%20~%200.115.0-8a1c1c?style=flat)
-![version](https://img.shields.io/badge/version-2.3.2-red?style=flat)
+![version](https://img.shields.io/badge/version-2.3.3-red?style=flat)
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
@@ -34,7 +34,7 @@
 - **美术来源**可按商人分别选择。普通真商人可以借用假商人的身体美术。假商人与极速商人保留各自的身体。
 - **手脚款式**随手部美术变化。商店商人提供手、三款原有脚部、新版裸足、白丝、黑丝、白丝（踩脚）和黑丝（踩脚）。八款脚部都可单独开关脚链，默认关闭。假商人自己的手部美术保留手与自带脚链的裸足。
 - **购买界面腿部贴图**默认开启。仅在普通真商人使用自己的身体和手部美术且选中「手」时显示。极速商店和假商店始终隐藏这张装饰图。
-- **商店语音**在游戏 v0.115.0 起提供原版、中文、日语和美式英语。中文可选高音（萝莉音）、少女音和经典（清冷），日语和英语可选高音或少女音。真、假商人共用设置，音量可调 −12 至 +12 dB。假商人战斗保留原声。
+- **商店语音**在游戏 v0.115.0 起提供原版、中文、日语和美式英语。三种语言均可选高音和少女音。中文另有「经典（清冷）」，日语另有「经典（日语）」。真、假商人共用设置，音量可调 −12 至 +12 dB。假商人战斗保留原声。
 - **旧配置**会自动读取。切换手部美术时，每位商人分别记住两套美术的上次选择。旧版字段继续保存最接近的经典款式。
 
 ## 游戏内设置
@@ -76,8 +76,9 @@ merchant real leg <on|off|toggle>     # 仅普通商店的额外装饰
 merchant voice zh high                # 中文高音
 merchant voice zh classic             # 经典中文，保留早期配音
 merchant voice jp girl                # 日语少女音
+merchant voice jp classic             # 经典日语，保留早期配音
 merchant voice en                     # 英语，使用上次选的高音或少女音
-merchant voice tone high|girl|classic  # 只换音色，classic 仅限中文
+merchant voice tone high|girl|classic  # 只换音色，classic 可用于中文和日语
 merchant voice default|toggle|status
 merchant voice db <值>
 merchant tune                        # 按「商人 × 美术来源」微调位置/缩放
@@ -96,6 +97,12 @@ merchant tune                        # 按「商人 × 美术来源」微调位�
 游戏低于 0.115.0 或无法读取版本时，保留原版、日语和中文旧录音。0.107.1、0.111.0 以版本号模拟验证。iOS 加载顺序和双人商店场景在桌面模拟，尚未进行 iOS 真机和双机联机验证。
 
 ## 更新记录
+
+**v2.3.3**
+
+- 游戏 v0.115.0 起，在「商人语音」选择「日语 → 经典（日语）」，点「试听」即可听到旧版欢迎语。真、假商人和过去一样共用这句招呼。
+- 保留欢迎、成交感谢和金币不足的三段原版日语 MP3。首次触发对应场景时优先播放原声，另补录了 43 句日语，覆盖普通商店、极速商店与假商人。假商人开战后仍使用游戏原声。
+- 中文和日语各自记住是否使用经典音色。升级会保留原有语言、音色和音量。游戏 v0.111.1 选择日语即可听到原来的录音。
 
 **v2.3.2**
 
